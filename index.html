@@ -6312,6 +6312,9 @@ const PIF_SIGNUP_TEXT = {
   email_not_confirmed: 'Please confirm your email first, then log in.',
   not_signed_in: 'Please log in again.',
   profile_unavailable: "We couldn't load your profile. Check your connection and try again.",
+  // FINISH-FIX: no reply came back, so the page cannot tell whether the server saved the change.
+  outcome_unknown: "We couldn't confirm whether setup finished.",
+  profile_not_visible: "Your profile isn't visible yet. Check again, or retry Finish manually.",
   try_again: 'Something went wrong. Please try again.'
 };
 function pifSignupMessage(error, retryAt) {
@@ -6333,19 +6336,31 @@ function pifTokenAccount(token) {
     return null;
   }
 }
+// FINISH-FIX: how long the page waits for an answer before it stops waiting. Stopping the wait does not undo
+// anything on the server, so a wait that runs out is treated exactly like a lost reply: outcome not known.
+let PIF_FINISH_TIMEOUT_MS = 20000;   // the Finish request
+let PIF_LOOKUP_TIMEOUT_MS = 15000;   // one read-only profile lookup
+let PIF_INVITE_TIMEOUT_MS = 20000;   // one invite request (issue, or load the list)
+function pifTimeoutSignal(ms) {
+  try { const c = new AbortController(); setTimeout(() => { try { c.abort(); } catch (e) {} }, ms); return c.signal; } catch (e) { return undefined; }
+}
 async function pifCompleteSignup(code, handle, token) {
   if (!sb || !token) return { ok: false, error: 'try_again' };
   try {
     const args = {};
     if (code) args.p_code = code;
     if (handle) args.p_handle = handle;
-    const res = await fetch(SUPABASE_URL + '/rest/v1/rpc/complete_invite_signup', { method: 'POST', headers: { apikey: SUPABASE_ANON_KEY, Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }, body: JSON.stringify(args) });
+    const res = await fetch(SUPABASE_URL + '/rest/v1/rpc/complete_invite_signup', { method: 'POST', headers: { apikey: SUPABASE_ANON_KEY, Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }, body: JSON.stringify(args), signal: pifTimeoutSignal(PIF_FINISH_TIMEOUT_MS) });
+    // FINISH-FIX: a 5xx can come from something in between after the server has already saved the change.
+    if (res.status >= 500) return { ok: false, error: 'outcome_unknown' };
     if (!res.ok) return { ok: false, error: 'try_again' };
-    const data = await res.json();
-    if (!data) return { ok: false, error: 'try_again' };
+    let data = null;
+    try { data = await res.json(); } catch (e) { return { ok: false, error: 'outcome_unknown' }; }
+    if (!data) return { ok: false, error: 'outcome_unknown' };
     return data;
   } catch (e) {
-    return { ok: false, error: 'try_again' };
+    // FINISH-FIX: the request failed or its reply was lost. Whether the server saved it is not known.
+    return { ok: false, error: 'outcome_unknown' };
   }
 }
 // SIGNUP-R2: which account the sign-in layer last reported (kept up to date, synchronously, by the auth listener).
@@ -6354,6 +6369,7 @@ const pifCompletedUsers = new Set();  // accounts whose sign-up completion the s
 function pifNoteAccount(userId) {
   pifSeenUserId = userId;
   pifSetupAccountChanged(userId);
+  try { pifInviteAccountChanged(userId); } catch (e) {}
 }
 // False as soon as the sign-in layer has reported a different account OR a sign-out (null). Only "nothing
 // reported yet" is given the benefit of the doubt; pifStillAccount then asks the sign-in layer directly.
@@ -6373,6 +6389,11 @@ function pifMayShowMember(userId) {
 // SIGNUP-R2: the finish-setup form belongs to ONE account: the one it was opened for.
 let pifSetupUserId = null;
 let pifSetupMode = 'finish';   // 'finish' = ask for code/handle, 'retry' = the profile could not be read
+// FINISH-FIX
+let pifSetupBusy = false;      // one Finish / Retry at a time: set on the first line of a press, before any wait
+let pifSetupState = 'idle';    // 'idle' | 'unknown' (no reply to Finish) | 'not_visible' (a lookup found no profile yet)
+let pifSetupLookupSeq = 0;     // every profile lookup is numbered; only the newest lookup's answer is used
+let pifSetupRetryTimer = null; // re-enables Finish when a rate limit ends
 async function pifSessionUserId() {
   try { const { data } = await sb.auth.getSession(); return (data && data.session && data.session.user && data.session.user.id) || null; } catch (e) { return null; }
 }
@@ -6386,6 +6407,10 @@ function pifHideFinishSetup() {
   pifClearFinishSetupFields();
   pifSetupUserId = null;
   pifSetupMode = 'finish';
+  // FINISH-FIX: a lookup still on its way belongs to the form that just closed: its answer is ignored.
+  pifSetupState = 'idle';
+  pifSetupLookupSeq++;
+  if (pifSetupRetryTimer) { clearTimeout(pifSetupRetryTimer); pifSetupRetryTimer = null; }
 }
 // Called (synchronously) whenever the signed-in account changes: a form opened for another account is closed and emptied.
 function pifSetupAccountChanged(userId) {
@@ -6402,6 +6427,7 @@ function pifShowFinishSetup(reason, retryAt, userId) {
       '<p id="finish-setup-msg" style="font-size:0.9rem;color:#94a3b8;margin:0 0 1rem 0;"></p>' +
       '<input type="text" id="finish-setup-code" aria-label="Invite code" placeholder="Invite code" class="form-input" style="margin-bottom:0.8rem;">' +
       '<input type="text" id="finish-setup-handle" aria-label="X handle" placeholder="X handle" class="form-input" style="margin-bottom:0.8rem;">' +
+      '<button id="finish-setup-check" class="btn" style="display:none;width:100%;margin-bottom:0.6rem;" onclick="pifSetupCheckProfile()">Check again</button>' +
       '<button id="finish-setup-btn" class="btn" style="width:100%;margin-bottom:0.6rem;" onclick="pifFinishSetupAction()">Finish</button>' +
       '<button id="finish-setup-logout" class="btn btn-sm" style="width:100%;background:none;" onclick="pifFinishSetupLogout()">Log out</button>' +
       '</div>';
@@ -6413,19 +6439,104 @@ function pifShowFinishSetup(reason, retryAt, userId) {
   if (pifSetupUserId !== (userId || null)) pifClearFinishSetupFields();
   pifSetupUserId = userId || null;
   pifSetupMode = reason === 'profile_unavailable' ? 'retry' : 'finish';
-  document.getElementById('finish-setup-msg').textContent = pifSignupMessage(reason, retryAt);
-  // A code problem asks for a code, a handle problem for a handle, anything else for both. A failed profile read asks for neither.
+  // FINISH-FIX: 'unknown' = Finish got no reply; 'not_visible' = a lookup since then found no profile yet.
+  pifSetupState = reason === 'outcome_unknown' ? 'unknown' : (reason === 'profile_not_visible' ? 'not_visible' : 'idle');
+  if (pifSetupRetryTimer) { clearTimeout(pifSetupRetryTimer); pifSetupRetryTimer = null; }
+  const msg = document.getElementById('finish-setup-msg');
+  msg.textContent = pifSignupMessage(reason, retryAt);
+  // The first prompt is plain. Anything that reports a problem is shown as an alert that cannot be missed.
+  const plain = reason === 'missing_claim';
+  msg.style.color = plain ? '#94a3b8' : '#f87171';
+  msg.style.fontWeight = plain ? '' : '700';
+  if (plain) msg.removeAttribute('role'); else msg.setAttribute('role', 'alert');
+  // Both boxes stay visible with what was typed. Only a failed profile read (Retry) shows neither.
   const retry = pifSetupMode === 'retry';
   const needCode = ['invite_used', 'invalid_code', 'code_reissue_required'].includes(reason);
   const needHandle = ['handle_taken', 'invalid_handle'].includes(reason);
-  document.getElementById('finish-setup-code').style.display = (needHandle || retry) ? 'none' : '';
-  document.getElementById('finish-setup-handle').style.display = (needCode || retry) ? 'none' : '';
-  const btn = document.getElementById('finish-setup-btn');
-  btn.disabled = false; btn.textContent = retry ? 'Retry' : 'Finish';
+  const codeBox = document.getElementById('finish-setup-code'), handleBox = document.getElementById('finish-setup-handle');
+  codeBox.style.display = retry ? 'none' : '';
+  handleBox.style.display = retry ? 'none' : '';
+  // The invite code is cleared only when the server refused THAT CODE. Every other answer keeps both values.
+  if (needCode) codeBox.value = '';
+  codeBox.style.borderColor = needCode ? '#ef4444' : '';
+  handleBox.style.borderColor = needHandle ? '#ef4444' : '';
+  const btn = document.getElementById('finish-setup-btn'), check = document.getElementById('finish-setup-check');
+  // While the outcome of Finish is unknown only a read-only check is offered. Once a lookup has found no profile,
+  // "Retry Finish" is offered beside it as a separate, deliberate press.
+  check.style.display = pifSetupState === 'idle' ? 'none' : '';
+  check.disabled = false; check.textContent = 'Check again';
+  btn.style.display = pifSetupState === 'unknown' ? 'none' : '';
+  btn.disabled = false; btn.textContent = retry ? 'Retry' : (pifSetupState === 'not_visible' ? 'Retry Finish' : 'Finish');
+  // Rate-limited: Finish stays off until the time the server gave.
+  if ((reason === 'too_many_attempts' || reason === 'too_many_requests') && retryAt) {
+    const wait = new Date(retryAt).getTime() - Date.now();
+    if (wait > 0) {
+      btn.disabled = true;
+      const forUser = pifSetupUserId;
+      pifSetupRetryTimer = setTimeout(() => {
+        pifSetupRetryTimer = null;
+        if (pifSetupUserId !== forUser || pifSetupState !== 'idle' || pifSetupBusy) return;
+        const b = document.getElementById('finish-setup-btn'); if (b) b.disabled = false;
+        const t = document.getElementById('finish-setup-msg'); if (t) t.textContent = 'You can try again now.';
+      }, Math.min(wait, 2147000000));
+    }
+  }
   m.style.display = 'flex';
+  try { if (needCode) codeBox.focus(); else if (needHandle) handleBox.focus(); } catch (e) {}
 }
-function pifFinishSetupAction() {
-  return pifSetupMode === 'retry' ? pifRetryProfileLoad() : pifSubmitFinishSetup();
+// FINISH-FIX: a READ-ONLY look at the signed-in account's own profile. It never sends Finish. Used when Finish got
+// no reply: straight away, when the browser reports it is back online, and on "Check again".
+async function pifSetupCheckProfile(forUser) {
+  forUser = (typeof forUser === 'string' && forUser) ? forUser : pifSetupUserId;
+  if (!forUser || pifSetupUserId !== forUser) return;
+  if (pifSetupState !== 'unknown' && pifSetupState !== 'not_visible') return;
+  const seq = ++pifSetupLookupSeq;
+  const check = document.getElementById('finish-setup-check');
+  if (check) check.textContent = 'Checking…';
+  // A lookup that gets no answer in time counts as a failed check, never as "no profile".
+  const read = await Promise.race([pifReadProfile(forUser), new Promise((done) => setTimeout(() => done({ state: 'error' }), PIF_LOOKUP_TIMEOUT_MS))]);
+  // An older lookup that returns late is ignored: it cannot change the message, reopen the form or undo anything.
+  if (seq !== pifSetupLookupSeq) return;
+  if (pifSetupUserId !== forUser || !pifAccountIsNow(forUser)) return;
+  if (pifSetupState !== 'unknown' && pifSetupState !== 'not_visible') return;
+  if (read.state === 'found') {
+    // Setup did finish. Open the member area through the usual profile load; Finish is not sent again.
+    let user = null;
+    try { user = (await sb.auth.getSession()).data.session.user; } catch (e) {}
+    if (seq !== pifSetupLookupSeq || pifSetupUserId !== forUser) return;
+    if (!user || user.id !== forUser) return pifSetupResumeForPresentAccount();
+    pifCompletedUsers.add(forUser);
+    // The profile THIS lookup just read is the one that is loaded: it is not read a second time. So there is no
+    // later read whose late or failed answer could clear the member or bring the form back.
+    const ok = await loadCurrentUser(user, true, read);
+    if (ok && pifMayShowMember(forUser)) {
+      closeModal('login-modal');
+      showMemberTabs();
+      showToast('✅ Your account is ready.');
+    }
+    return;
+  }
+  // No profile yet (the first request may still be running), or the check itself failed: say which.
+  pifShowFinishSetup(read.state === 'none' ? 'profile_not_visible' : 'outcome_unknown', null, forUser);
+}
+try { window.addEventListener('online', () => { if (pifSetupUserId && pifSetupState !== 'idle') pifSetupCheckProfile(pifSetupUserId); }); } catch (e) {}
+
+async function pifFinishSetupAction() {
+  // FINISH-FIX: the guard and the disabled button are set here, on the first line of the press, before any wait.
+  if (pifSetupBusy) return;
+  pifSetupBusy = true;
+  const retry = pifSetupMode === 'retry';
+  const btn = document.getElementById('finish-setup-btn');
+  if (btn) { btn.disabled = true; btn.textContent = retry ? 'Retrying…' : 'Finishing…'; }
+  const check = document.getElementById('finish-setup-check');
+  if (check) check.disabled = true;
+  // A deliberate Finish (or Retry Finish) supersedes any lookup still on its way.
+  if (!retry) { pifSetupLookupSeq++; pifSetupState = 'idle'; }
+  try {
+    return await (retry ? pifRetryProfileLoad() : pifSubmitFinishSetup());
+  } finally {
+    pifSetupBusy = false;
+  }
 }
 // The signed-in account is no longer the one this form was opened for: drop the form and carry on for whoever is signed in now.
 async function pifSetupResumeForPresentAccount() {
@@ -6474,6 +6585,12 @@ async function pifSubmitFinishSetup() {
       showMemberTabs();
       showToast('✅ Your account is ready.');
     }
+    return;
+  }
+  // FINISH-FIX: no reply. Keep both values, say so, and look (read-only) for the profile. Finish is not sent again.
+  if (res && res.error === 'outcome_unknown') {
+    pifShowFinishSetup('outcome_unknown', null, forUser);
+    pifSetupCheckProfile(forUser);
     return;
   }
   pifShowFinishSetup(res && res.error, res && res.retry_at, forUser);
@@ -6563,7 +6680,7 @@ async function handleSignup() {
   closeModal('login-modal');
   showToast("📧 Check your email and confirm your account, then log in.");
 }
- async function loadCurrentUser(user, pifAfterCompletion) {
+ async function loadCurrentUser(user, pifAfterCompletion, pifAlreadyRead) {
   if (!user) return false;
   // HN1.2: derive a canonical fallback handle (bare lower) from email.
   let handle = pifNormalizeHandleKey(user.email.split('@')[0]);
@@ -6572,7 +6689,8 @@ async function handleSignup() {
     localStorage.setItem('pf_current_handle', handle);
     return true;
   }
-  const pifRead = await pifReadProfile(user.id);
+  // FINISH-FIX: a caller that has just read this account's profile hands it over; it is not read again.
+  const pifRead = (pifAlreadyRead && pifAlreadyRead.state === 'found' && pifAlreadyRead.profile && pifAlreadyRead.profile.id === user.id) ? pifAlreadyRead : await pifReadProfile(user.id);
   // SIGNUP-R2: an answer that arrives after the account changed is discarded.
   if (!(await pifStillAccount(user.id))) return false;
   if (pifRead.state === 'error') {
@@ -6628,55 +6746,250 @@ function generateCodeString() {
 async function showInviteModal() {
   if (!isFounder()) return;
   document.getElementById('invite-modal').style.display = 'flex';
+  pifInviteControls();
   await loadInviteCodes();
 }
 
-async function loadInviteCodes() {
+// INVITE-FIX: the founder's invite list never shows a full code. Rows are addressed by their position in the last
+// loaded list, so no code is written into the page at all; Copy puts a code on the clipboard without showing it.
+let pifInviteRows = [];              // the rows last loaded (kept in memory only)
+const pifInviteNew = new Set();      // codes this page session received from the server (kept in memory only)
+let pifInviteBusy = false;           // a batch is running
+let pifInviteBatchSent = false;      // this page session has already sent an issue request: ask before another batch
+let pifInviteOwner = null;           // the founder account the rows, the "New" marks and any question belong to
+let pifInviteAskQty = 0;             // the quantity the open "Generate another batch?" question is about (0 = no question open)
+let pifInviteSession = null;         // the sign-in session (its id) all of that belongs to
+let pifInviteEpoch = 0;              // goes up every time what the window holds is dropped: older work can tell it is no longer wanted
+let pifInviteListSeq = 0;            // every list request is numbered; only the newest one may update the rows and counts
+let pifInviteListLatest = null;      // the newest list request, so an older caller can wait for its answer instead
+// Everything the invite window holds belongs to one signed-in founder. When the signed-in account changes (or
+// signs out), all of it is dropped at once: the rows, the "New" marks, any open question, the result line.
+function pifInviteReset() {
+  // A batch or a list request still on its way belongs to what is being dropped: the new epoch disowns it.
+  pifInviteEpoch++; pifInviteListSeq++; pifInviteBusy = false; pifInviteSession = null;
+  pifInviteRows = []; pifInviteNew.clear(); pifInviteOwner = null; pifInviteAskQty = 0; pifInviteBatchSent = false;
+  const list = document.getElementById('invite-codes-list'); if (list) list.innerHTML = '';
+  const ask = document.getElementById('invite-gen-confirm'); if (ask) ask.style.display = 'none';
+  pifInviteStatus('');
+  const m = document.getElementById('invite-modal'); if (m) m.style.display = 'none';
+}
+function pifInviteAccountChanged(userId) {
+  if (pifInviteOwner && pifInviteOwner !== userId) pifInviteReset();
+}
+// A ticket names the founder, the SIGN-IN SESSION and the epoch a piece of work was started for. Work carries its
+// ticket and shows it before every copy, every issue request and every delete, and after every wait. Signing out
+// ends the ticket for good: signing back in, even as the same founder, starts a new one.
+function pifInviteTicket() {
+  return { owner: pifInviteOwner, sid: pifInviteSession, epoch: pifInviteEpoch };
+}
+function pifInviteOwnerNowSync(t) {
+  return !!t && !!t.owner && t.epoch === pifInviteEpoch && t.sid === pifInviteSession && isFounder() && !!currentUser && currentUser.id === t.owner && pifInviteOwner === t.owner && pifAccountIsNow(t.owner);
+}
+async function pifInviteOwnerNow(t) {
+  if (!pifInviteOwnerNowSync(t)) return false;
+  let session = null;
+  try { session = (await sb.auth.getSession()).data.session; } catch (e) {}
+  if (!session || !session.user || session.user.id !== t.owner) return false;
+  // The same founder under a different sign-in: everything held belongs to the earlier sign-in. Drop it.
+  if (pifSessionIdOf(session) !== t.sid) { if (t.epoch === pifInviteEpoch) pifInviteReset(); return false; }
+  return pifInviteOwnerNowSync(t);
+}
+function pifMaskCode(code) {
+  const c = String(code || '');
+  return 'PIF-••••••••' + (c.length >= 12 ? c.slice(-4) : c.slice(-2));
+}
+function pifInviteKind(c) {
+  if (typeof c.used_by === 'string' && c.used_by.indexOf('revoked-') === 0) return 'revoked';
+  if (c.used_by || c.used_at || c.used_by_user_id) return 'used';
+  return c.server_issued_at ? 'ready' : 'old';
+}
+function pifInviteLabel(c) {
+  const k = pifInviteKind(c);
+  if (k === 'revoked') return 'Revoked';
+  if (k === 'used') return c.used_by ? 'Used by ' + c.used_by : 'Used';
+  return k === 'ready' ? 'Ready to use' : "Old code: can't be used";
+}
+// Returns { ok, ready }: whether the list could be loaded, and how many codes are ready to use.
+// Only the NEWEST list request may update the rows and the counts. A caller whose request was overtaken gets the
+// newest request's answer, so what it says always matches what the list shows.
+function loadInviteCodes() {
+  const mine = pifLoadInviteCodesOnce().then((r) => (r && r.overtaken && pifInviteListLatest && pifInviteListLatest !== mine) ? pifInviteListLatest : r);
+  pifInviteListLatest = mine;
+  return mine;
+}
+async function pifLoadInviteCodesOnce() {
   const list = document.getElementById('invite-codes-list');
-  if (!list) return;
+  if (!list) return { ok: false, ready: 0 };
   list.innerHTML = '<div style="text-align:center;color:#64748b;padding:1rem;"><i class="fas fa-spinner fa-spin"></i></div>';
-  if (!sb) { list.innerHTML = '<div style="color:#64748b;font-size:0.85rem;">Not available in demo mode</div>'; return; }
-  const { data, error } = await sb.from('invite_codes').select('*').order('created_at', { ascending: false });
-  if (error || !data) { list.innerHTML = '<div style="color:#ef4444;font-size:0.85rem;">Error loading codes</div>'; return; }
-  if (!data.length) { list.innerHTML = '<div style="text-align:center;color:#4b5563;padding:1rem;font-size:0.85rem;">No codes yet — generate some above.</div>'; return; }
-  const unused = data.filter(c => !c.used_by).length;
+  if (!sb) { list.innerHTML = '<div style="color:#64748b;font-size:0.85rem;">Not available in demo mode</div>'; return { ok: false, ready: 0 }; }
+  // The list is loaded for the founder who is signed in now. If that changes while it loads, the answer is dropped.
+  const owner = (isFounder() && currentUser && currentUser.id) || null;
+  if (!owner || !pifAccountIsNow(owner)) { pifInviteReset(); return { ok: false, ready: 0 }; }
+  let session = null;
+  try { session = (await sb.auth.getSession()).data.session; } catch (e) {}
+  if (!session || !session.user || session.user.id !== owner || !isFounder() || !currentUser || currentUser.id !== owner || !pifAccountIsNow(owner)) { pifInviteReset(); return { ok: false, ready: 0 }; }
+  const sid = pifSessionIdOf(session);
+  // A different founder, or the same founder under a new sign-in: start clean and bind to this sign-in.
+  if (pifInviteOwner !== owner || pifInviteSession !== sid) { pifInviteReset(); document.getElementById('invite-modal').style.display = 'flex'; pifInviteOwner = owner; pifInviteSession = sid; pifInviteControls(); }
+  const ticket = pifInviteTicket(), seq = ++pifInviteListSeq;
+  let data = null, error = null;
+  try { ({ data, error } = await sb.from('invite_codes').select('*').order('created_at', { ascending: false }).abortSignal(pifTimeoutSignal(PIF_INVITE_TIMEOUT_MS))); } catch (e) { error = e; }
+  if (!(await pifInviteOwnerNow(ticket))) return { ok: false, ready: 0, stale: true };
+  // An older list request that answers late changes nothing: not the rows, not the counts.
+  if (seq !== pifInviteListSeq) return { ok: false, ready: 0, stale: true, overtaken: true };
+  if (error || !data) { pifInviteRows = []; list.innerHTML = '<div style="color:#ef4444;font-size:0.85rem;">Error loading codes</div>'; return { ok: false, ready: 0 }; }
+  pifInviteRows = data;
+  if (!data.length) { list.innerHTML = '<div style="text-align:center;color:#4b5563;padding:1rem;font-size:0.85rem;">No codes yet — generate some above.</div>'; return { ok: true, ready: 0 }; }
+  const count = (k) => data.filter(c => pifInviteKind(c) === k).length;
+  const ready = count('ready'), old = count('old');
   list.innerHTML = `
     <div style="display:flex;justify-content:space-between;margin-bottom:0.8rem;font-size:0.78rem;">
       <span style="color:#64748b;">${data.length} total codes</span>
-      <span style="color:var(--primary);font-weight:700;">${unused} unused · ${data.length - unused} used</span>
+      <span style="color:var(--primary);font-weight:700;">${ready} ready to use · ${old} old · ${data.length - ready - old} used or revoked</span>
     </div>` +
-    data.map(c => `
+    data.map((c, i) => {
+      const k = pifInviteKind(c);
+      return `
     <div class="invite-code-row">
-      <div class="invite-code-val">${sanitize(c.code)}</div>
-      ${c.used_by
-        ? `<span class="invite-code-status used">Used by ${sanitize(c.used_by)}</span>`
-        : `<span class="invite-code-status unused">Unused</span>
-           <button class="copy-code-btn" onclick="copyCode('${c.code}', this)">Copy</button>
-           <button onclick="deleteInviteCode('${c.code}')" style="background:none;border:none;color:#4b5563;cursor:pointer;font-size:0.8rem;" title="Delete" onmouseover="this.style.color='#ef4444'" onmouseout="this.style.color='#4b5563'">✕</button>`
-      }
-    </div>`).join('');
+      <div class="invite-code-val">${sanitize(pifMaskCode(c.code))}</div>
+      ${pifInviteNew.has(c.code) && k === 'ready' ? '<span class="invite-code-status unused">New</span>' : ''}
+      <span class="invite-code-status ${k === 'ready' ? 'unused' : 'used'}">${sanitize(pifInviteLabel(c))}</span>
+      ${k === 'ready' ? `<button class="copy-code-btn" onclick="pifCopyInvite(${i}, this)">Copy</button>` : ''}
+      ${k === 'ready' || k === 'old' ? `<button onclick="deleteInviteCode(${i})" style="background:none;border:none;color:#4b5563;cursor:pointer;font-size:0.8rem;" title="Delete" onmouseover="this.style.color='#ef4444'" onmouseout="this.style.color='#4b5563'">✕</button>` : ''}
+    </div>`; }).join('');
+  return { ok: true, ready };
 }
-
-async function generateInviteCodes() {
-  if (!isFounder() || !sb) return;
-  const qty = Math.min(parseInt(document.getElementById('invite-qty').value) || 5, 25);
-  // SIGNUP-R2: codes are made by the server. A code made in the browser can no longer be used to sign up.
-  let made = 0, failed = null;
-  for (let i = 0; i < qty; i++) {
-    const { data, error } = await sb.rpc('issue_invite_code');
-    if (error || !data) { failed = error || { message: 'no code returned' }; break; }
-    made++;
+function pifInviteStatus(text, withRefresh) {
+  const el = document.getElementById('invite-gen-status');
+  if (!el) return;
+  el.textContent = text || '';
+  el.style.display = text ? '' : 'none';
+  if (text && withRefresh) {
+    const b = document.createElement('button');
+    b.id = 'invite-gen-refresh'; b.className = 'btn btn-sm'; b.style.marginLeft = '0.6rem'; b.textContent = 'Refresh list';
+    b.onclick = async () => { const l = await loadInviteCodes(); if (l.stale) return; pifInviteStatus(l.ok ? `Ready to use now: ${l.ready}.` : "The list still couldn't be loaded.", !l.ok); };
+    el.appendChild(b);
   }
-  if (!made) return showToast("Error: " + ((failed && failed.message) || 'could not generate codes'));
-  showToast(`✅ ${made} new code${made > 1 ? 's' : ''} generated!`);
+}
+function pifInviteControls() {
+  const btn = document.getElementById('invite-gen-btn'), ask = document.getElementById('invite-gen-confirm'), qty = document.getElementById('invite-qty');
+  if (btn) { btn.disabled = pifInviteBusy; btn.textContent = pifInviteBusy ? 'Generating…' : (pifInviteBatchSent ? 'Generate another batch?' : 'Generate'); }
+  if (qty) qty.disabled = pifInviteBusy;
+  if (ask && pifInviteBusy) { ask.style.display = 'none'; pifInviteAskQty = 0; }
+}
+function pifInviteQty() { return Math.min(Math.max(parseInt(document.getElementById('invite-qty').value) || 1, 1), 25); }
+// The Generate button. After this page session has sent an issue request, a press issues nothing: it asks first,
+// and the question is about ONE quantity: the one it shows.
+function pifInviteGenerateClick() {
+  if (!isFounder() || !sb || pifInviteBusy) return;
+  if (!pifInviteBatchSent) return generateInviteCodes(pifInviteQty());
+  const ask = document.getElementById('invite-gen-confirm'), text = document.getElementById('invite-gen-confirm-text');
+  pifInviteAskQty = pifInviteQty();
+  if (text) text.textContent = `You have already generated codes in this session. Issue ${pifInviteAskQty} more code${pifInviteAskQty > 1 ? 's' : ''}?`;
+  if (ask) ask.style.display = 'flex';
+}
+// Changing the quantity withdraws the open question: a fresh press of Generate and a fresh Confirm are needed.
+function pifInviteQtyChanged() {
+  pifInviteAskQty = 0;
+  const ask = document.getElementById('invite-gen-confirm');
+  if (ask) ask.style.display = 'none';
+}
+function pifInviteConfirm(yes) {
+  const ask = document.getElementById('invite-gen-confirm');
+  const asked = pifInviteAskQty;
+  pifInviteAskQty = 0;
+  if (ask) ask.style.display = 'none';
+  if (!yes || !asked) return;
+  // Confirm issues exactly the quantity the question showed. If the quantity box no longer says that number,
+  // nothing is issued and the question is asked again for the new number.
+  if (pifInviteQty() !== asked) return pifInviteGenerateClick();
+  return generateInviteCodes(asked, true);
+}
+
+// qty: how many codes to request. confirmed: true only from the Confirm button of the question above.
+async function generateInviteCodes(qty, confirmed) {
+  if (!isFounder() || !sb) return;
+  // INVITE-FIX: one batch at a time, and never a further batch without the founder's confirmation of its size.
+  if (pifInviteBusy) return;
+  if (pifInviteBatchSent && confirmed !== true) return pifInviteGenerateClick();
+  qty = Math.min(Math.max(parseInt(qty) || 0, 0), 25);
+  if (!qty) return;
+  // The batch belongs to the founder AND the sign-in session that started it.
+  const ticket = pifInviteTicket();
+  if (!pifInviteOwnerNowSync(ticket)) return;
+  // The guard and the switched-off button are set here, before any wait.
+  pifInviteBusy = true;
+  pifInviteControls();
+  // SIGNUP-R2: codes are made by the server. A code made in the browser can no longer be used to sign up.
+  let made = 0, unknown = false, refused = null, gone = false;
+  try {
+    for (let i = 0; i < qty; i++) {
+      // Before EVERY request: still the same founder in the same sign-in session? If not, the batch stops for good
+      // and nothing more is sent, even if that founder signs back in.
+      if (!(await pifInviteOwnerNow(ticket))) { gone = true; break; }
+      pifInviteBatchSent = true;   // from the moment a request is sent, another batch needs confirmation
+      let res = null;
+      try { res = await sb.rpc('issue_invite_code').abortSignal(pifTimeoutSignal(PIF_INVITE_TIMEOUT_MS)); } catch (e) { res = null; }
+      // An answer that arrives after the account changed belongs to the old session: it is dropped, not shown, not kept.
+      if (!(await pifInviteOwnerNow(ticket))) { gone = true; break; }
+      const error = res && res.error, status = res ? res.status : 0;
+      // No reply, a reply that is not from the database, or a reply with no code: the outcome is NOT known.
+      // The whole batch stops here. Nothing is retried and the remaining codes are not requested.
+      if (!res || !status || status >= 500 || (error && !error.code) || (!error && !res.data)) { unknown = true; break; }
+      if (error) { refused = error; break; }   // a clear refusal from the server: nothing was issued by this request
+      made++;
+      pifInviteNew.add(String(res.data));
+    }
+  } finally {
+    if (gone || !pifInviteOwnerNowSync(ticket)) {
+      // The sign-in this batch belonged to has ended: nothing about it is shown, and it does not touch the state of
+      // whoever is signed in now (not even the "busy" mark, which was already cleared when its sign-in ended).
+      if (ticket.epoch === pifInviteEpoch) { pifInviteBusy = false; pifInviteControls(); }
+    } else {
+      pifInviteBusy = false;
+      const l = await loadInviteCodes();
+      pifInviteControls();
+      // Only what was confirmed is claimed. No message ever contains a code.
+      const s = made === 1 ? '' : 's';
+      if (l.stale) {
+        // the account changed while the list was loading: say nothing
+      } else if (unknown) {
+        pifInviteStatus(l.ok ? `We couldn't confirm this batch. Confirmed: ${made}. Ready to use now: ${l.ready}.` : "We couldn't confirm this batch or load the list.", !l.ok);
+      } else if (refused) {
+        pifInviteStatus(`The server refused the request. Confirmed: ${made}.` + (l.ok ? ` Ready to use now: ${l.ready}.` : " The list couldn't be loaded."), !l.ok);
+      } else {
+        pifInviteStatus(`${made} new code${s} generated.` + (l.ok ? ` ${l.ready} ready to use.` : " The list couldn't be loaded."), !l.ok);
+        showToast(`✅ ${made} new code${s} generated!`);
+      }
+    }
+  }
+}
+
+async function deleteInviteCode(index) {
+  if (!isFounder() || !sb) return;
+  const ticket = pifInviteTicket();
+  if (!(await pifInviteOwnerNow(ticket))) return;
+  const c = pifInviteRows[index];
+  if (!c) return;
+  const k = pifInviteKind(c);
+  if (k !== 'ready' && k !== 'old') return;
+  let made = '';
+  try { made = c.created_at ? new Date(c.created_at).toLocaleString() : ''; } catch (e) {}
+  // The confirmation names the row, never the full code.
+  if (!confirm(`Delete this unused code?\n\n${pifMaskCode(c.code)}\n${pifInviteLabel(c)}${made ? '\nCreated ' + made : ''}`)) return;
+  if (!(await pifInviteOwnerNow(ticket)) || pifInviteRows[index] !== c) return;
+  await sb.from('invite_codes').delete().eq('code', c.code).is('used_by', null);
   await loadInviteCodes();
 }
 
-async function deleteInviteCode(code) {
-  if (!isFounder() || !sb) return;
-  if (!confirm(`Delete unused code ${code}?`)) return;
-  await sb.from('invite_codes').delete().eq('code', code).is('used_by', null);
-  await loadInviteCodes();
+async function pifCopyInvite(index, btn) {
+  // Copy is only for the signed-in founder the list was loaded for, checked again at the moment of the press.
+  const ticket = pifInviteTicket();
+  if (!pifInviteOwnerNowSync(ticket)) return;
+  const c = pifInviteRows[index];
+  if (!c || pifInviteKind(c) !== 'ready') return;
+  if (!(await pifInviteOwnerNow(ticket)) || pifInviteRows[index] !== c) return;
+  copyCode(c.code, btn);
 }
 
 function copyCode(code, btn) {
@@ -19924,14 +20237,20 @@ window.nexarUpdateFabs = nexarUpdateFabs;
     <h2 style="text-align:center;">🔑 Invite Codes</h2>
     <p style="text-align:center;color:#64748b;margin-bottom:1.5rem;font-size:0.88rem;">Generate codes to give to new members. Each code can only be used once.</p>
     <div style="display:flex;gap:0.6rem;margin-bottom:1.5rem;">
-      <select id="invite-qty" class="form-input form-select" style="margin:0;flex:1;">
-        <option value="1">Generate 1 code</option>
-        <option value="5" selected>Generate 5 codes</option>
+      <select id="invite-qty" onchange="pifInviteQtyChanged()" class="form-input form-select" style="margin:0;flex:1;">
+        <option value="1" selected>Generate 1 code</option>
+        <option value="5">Generate 5 codes</option>
         <option value="10">Generate 10 codes</option>
         <option value="25">Generate 25 codes</option>
       </select>
-      <button onclick="generateInviteCodes()" class="btn btn-sm" style="white-space:nowrap;">Generate</button>
+      <button id="invite-gen-btn" onclick="pifInviteGenerateClick()" class="btn btn-sm" style="white-space:nowrap;">Generate</button>
     </div>
+    <div id="invite-gen-confirm" style="display:none;align-items:center;gap:0.6rem;margin:-0.9rem 0 1rem 0;padding:0.7rem 0.9rem;border:1px solid #f59e0b;border-radius:8px;font-size:0.85rem;">
+      <span id="invite-gen-confirm-text" style="flex:1;"></span>
+      <button id="invite-gen-yes" onclick="pifInviteConfirm(true)" class="btn btn-sm" style="white-space:nowrap;">Confirm</button>
+      <button id="invite-gen-no" onclick="pifInviteConfirm(false)" class="btn btn-sm" style="white-space:nowrap;background:none;">Cancel</button>
+    </div>
+    <div id="invite-gen-status" role="status" style="display:none;margin:-0.6rem 0 1rem 0;font-size:0.85rem;font-weight:700;color:var(--primary);"></div>
     <div id="invite-codes-list" style="max-height:360px;overflow-y:auto;scrollbar-width:thin;"></div>
     <button onclick="closeModal('invite-modal')" class="modal-cancel" style="display:block;width:100%;margin-top:1rem;">Close</button>
   </div>
