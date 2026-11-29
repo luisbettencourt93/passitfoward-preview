@@ -6965,21 +6965,67 @@ async function generateInviteCodes(qty, confirmed) {
   }
 }
 
+// The database's own refusals that mean "this request was turned down and nothing was changed".
+// 42501 = permission denied (also what a row rule gives). Any other code is NOT taken as proof of anything.
+const PIF_DB_REFUSAL_CODES = ['42501'];
+// Is the row at this position still the invite that was clicked? (Same code, same created time, still the same kind.)
+function pifInviteSameRow(index, c) {
+  const now = pifInviteRows[index];
+  return !!c && !!now && now.code === c.code && now.created_at === c.created_at && pifInviteKind(now) === pifInviteKind(c);
+}
 async function deleteInviteCode(index) {
   if (!isFounder() || !sb) return;
-  const ticket = pifInviteTicket();
-  if (!(await pifInviteOwnerNow(ticket))) return;
+  // The invite that was clicked is taken HERE, on the first line of the press, before any wait. Every later step
+  // works on this invite and no other. If the row at that position is no longer this invite at any point, the
+  // delete is cancelled and nothing is sent.
   const c = pifInviteRows[index];
-  if (!c) return;
+  const ticket = pifInviteTicket();
+  if (!c || !pifInviteOwnerNowSync(ticket)) return;
   const k = pifInviteKind(c);
   if (k !== 'ready' && k !== 'old') return;
+  const cancelled = () => pifInviteStatus('The invite list changed. Nothing was deleted.');
+  if (!(await pifInviteOwnerNow(ticket))) return;
+  if (!pifInviteSameRow(index, c)) return cancelled();
   let made = '';
   try { made = c.created_at ? new Date(c.created_at).toLocaleString() : ''; } catch (e) {}
   // The confirmation names the row, never the full code.
   if (!confirm(`Delete this unused code?\n\n${pifMaskCode(c.code)}\n${pifInviteLabel(c)}${made ? '\nCreated ' + made : ''}`)) return;
-  if (!(await pifInviteOwnerNow(ticket)) || pifInviteRows[index] !== c) return;
-  await sb.from('invite_codes').delete().eq('code', c.code).is('used_by', null);
-  await loadInviteCodes();
+  if (!(await pifInviteOwnerNow(ticket))) return;
+  if (!pifInviteSameRow(index, c)) return cancelled();
+  // The request itself names the invite that was clicked: its code AND its creation time, and it only matches while
+  // the invite is still completely unused (not used by anyone, no used time, no redeeming account). So if the row
+  // changed on the server after the last look above, the database deletes nothing. The deleted rows are asked for
+  // back, so the page knows whether anything was deleted and never assumes it.
+  let res = null;
+  try {
+    res = await sb.from('invite_codes').delete()
+      .eq('code', c.code).eq('created_at', c.created_at)
+      .is('used_by', null).is('used_at', null).is('used_by_user_id', null)
+      .select('code').abortSignal(pifTimeoutSignal(PIF_INVITE_TIMEOUT_MS));
+  } catch (e) { res = null; }
+  if (!pifInviteOwnerNowSync(ticket)) return;   // the sign-in ended meanwhile: nothing about this is shown
+  const error = res && res.error, status = res ? res.status : 0;
+  // What is said depends on what is KNOWN:
+  //   deleted          the server answered with exactly the one invite that was asked for;
+  //   nothing deleted  ONLY on a refusal the page RECOGNISES as coming from the database (its "permission denied"
+  //                    code, with the status the database layer gives it), or a successful answer that is an
+  //                    actual empty list;
+  //   not confirmed    everything else: no reply, a gateway error, a timeout of any kind (a 408 from something in
+  //                    between included), an error code the page does not recognise, a successful answer with no
+  //                    body, or an answer in any shape that was not expected. The page does not guess, and does
+  //                    not send again.
+  const refused = !!res && !!error && PIF_DB_REFUSAL_CODES.includes(error.code) && (status === 401 || status === 403);
+  const answered = !!res && !error && status >= 200 && status < 300 && Array.isArray(res.data);
+  let said, known = true;
+  if (refused) said = 'The server refused to delete the invite. Nothing was deleted.';
+  else if (answered && res.data.length === 0) said = 'That invite had already changed or gone. Nothing was deleted.';
+  else if (answered && res.data.length === 1 && res.data[0] && res.data[0].code === c.code) said = 'Invite deleted.';
+  else { said = "We couldn't confirm whether the invite was deleted."; known = false; }
+  const l = await loadInviteCodes();
+  if (l.stale) return;
+  // The list is only called current when it actually loaded.
+  if (l.ok) pifInviteStatus(known ? said : said + ' The list below shows what is there now.');
+  else pifInviteStatus(said + (known ? " The list couldn't be loaded." : " The list couldn't be loaded either."), true);
 }
 
 async function pifCopyInvite(index, btn) {
