@@ -6353,10 +6353,19 @@ async function pifCompleteSignup(code, handle, token) {
     const res = await fetch(SUPABASE_URL + '/rest/v1/rpc/complete_invite_signup', { method: 'POST', headers: { apikey: SUPABASE_ANON_KEY, Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }, body: JSON.stringify(args), signal: pifTimeoutSignal(PIF_FINISH_TIMEOUT_MS) });
     // FINISH-FIX: a 5xx can come from something in between after the server has already saved the change.
     if (res.status >= 500) return { ok: false, error: 'outcome_unknown' };
-    if (!res.ok) return { ok: false, error: 'try_again' };
+    if (!res.ok) {
+      // UNCERTAIN-FIX: an error reply proves "nothing was saved" only when it is a refusal the database is known to
+      // give (see pifDbRefused). A timeout from something in between (408), a rate limit or any code the page does
+      // not recognise proves nothing: the server may already have saved the change. Outcome not known.
+      let err = null;
+      try { err = await res.json(); } catch (e) {}
+      return { ok: false, error: pifDbRefused(res.status, err && err.code) ? 'try_again' : 'outcome_unknown' };
+    }
     let data = null;
     try { data = await res.json(); } catch (e) { return { ok: false, error: 'outcome_unknown' }; }
-    if (!data) return { ok: false, error: 'outcome_unknown' };
+    // The server's own answer is always { ok: true } or { ok: false, error: '<one of its named reasons>' }. A not-ok
+    // reply whose reason is empty or is not one of those names is not its answer: it proves nothing. Outcome not known.
+    if (!data || typeof data !== 'object' || typeof data.ok !== 'boolean' || (!data.ok && !PIF_FINISH_REFUSALS.includes(data.error))) return { ok: false, error: 'outcome_unknown' };
     return data;
   } catch (e) {
     // FINISH-FIX: the request failed or its reply was lost. Whether the server saved it is not known.
@@ -6933,10 +6942,12 @@ async function generateInviteCodes(qty, confirmed) {
       // An answer that arrives after the account changed belongs to the old session: it is dropped, not shown, not kept.
       if (!(await pifInviteOwnerNow(ticket))) { gone = true; break; }
       const error = res && res.error, status = res ? res.status : 0;
-      // No reply, a reply that is not from the database, or a reply with no code: the outcome is NOT known.
-      // The whole batch stops here. Nothing is retried and the remaining codes are not requested.
-      if (!res || !status || status >= 500 || (error && !error.code) || (!error && !res.data)) { unknown = true; break; }
-      if (error) { refused = error; break; }   // a clear refusal from the server: nothing was issued by this request
+      // UNCERTAIN-FIX: a code is counted only when the server answers 2xx with a code in its own format (PIF_SERVER_CODE). A refusal is taken as
+      // "nothing was issued" only when it is one the database is known to give (see pifDbRefused). Everything else
+      // (no reply, a timeout such as 408, a rate limit, an unrecognised error code, an empty answer) means the outcome
+      // is NOT known. Either way the whole batch stops here: nothing is retried, the remaining codes are not requested.
+      const issued = !!res && !error && status >= 200 && status < 300 && typeof res.data === 'string' && PIF_SERVER_CODE.test(res.data);
+      if (!issued) { if (error && pifDbRefused(status, error.code)) refused = error; else unknown = true; break; }
       made++;
       pifInviteNew.add(String(res.data));
     }
@@ -6954,7 +6965,7 @@ async function generateInviteCodes(qty, confirmed) {
       if (l.stale) {
         // the account changed while the list was loading: say nothing
       } else if (unknown) {
-        pifInviteStatus(l.ok ? `We couldn't confirm this batch. Confirmed: ${made}. Ready to use now: ${l.ready}.` : "We couldn't confirm this batch or load the list.", !l.ok);
+        pifInviteStatus(`We couldn't confirm this batch. Confirmed: ${made}.` + (l.ok ? ` Ready to use now: ${l.ready}.` : " The list couldn't be loaded."), !l.ok);
       } else if (refused) {
         pifInviteStatus(`The server refused the request. Confirmed: ${made}.` + (l.ok ? ` Ready to use now: ${l.ready}.` : " The list couldn't be loaded."), !l.ok);
       } else {
@@ -6968,6 +6979,13 @@ async function generateInviteCodes(qty, confirmed) {
 // The database's own refusals that mean "this request was turned down and nothing was changed".
 // 42501 = permission denied (also what a row rule gives). Any other code is NOT taken as proof of anything.
 const PIF_DB_REFUSAL_CODES = ['42501'];
+// The exact shape of a code the server issues: PIF- and 16 characters from its own alphabet (no I, O, 0 or 1).
+const PIF_SERVER_CODE = /^PIF-[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{16}$/;
+// Every reason the server's Finish function gives when it turns a request down. With any of these nothing was saved.
+const PIF_FINISH_REFUSALS = ['signups_paused', 'too_many_attempts', 'missing_claim', 'claim_expired', 'invalid_code', 'invite_used',
+  'code_reissue_required', 'handle_taken', 'invalid_handle', 'email_not_confirmed', 'not_signed_in', 'try_again'];
+// A recognised refusal: one of those codes, arriving with the status the database layer gives it (401 or 403).
+function pifDbRefused(status, code) { return (status === 401 || status === 403) && PIF_DB_REFUSAL_CODES.includes(code); }
 // Is the row at this position still the invite that was clicked? (Same code, same created time, still the same kind.)
 function pifInviteSameRow(index, c) {
   const now = pifInviteRows[index];
