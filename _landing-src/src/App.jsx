@@ -1,5 +1,6 @@
 import { Component, lazy, Suspense, useEffect, useRef, useState } from 'react'
 import * as C from './content.js'
+import { loadNetwork } from './network.js'
 
 const Scene = lazy(() => import('./Scene.jsx'))
 const Globe = lazy(() => import('./Globe.jsx'))
@@ -154,12 +155,12 @@ function Faq() {
   )
 }
 
-function Metrics({ title }) {
+function Metrics({ title, network, status }) {
   const cards = [
-    { icon: 'user', color: '#2dd4a0', label: 'Members' },
-    { icon: 'deal', color: '#f97316', label: 'Deals Forged' },
-    { icon: 'chart', color: '#60a5fa', label: 'XP Earned' },
-    { icon: 'brief', color: '#f97316', label: 'Live Opportunities' },
+    { key: 'member_count', icon: 'user', color: '#2dd4a0', label: 'Members' },
+    { key: 'settled_deal_count', icon: 'deal', color: '#f97316', label: 'Settled Deals' },
+    { key: 'xp_total', icon: 'chart', color: '#60a5fa', label: 'Member XP' },
+    { key: 'opportunity_count', icon: 'brief', color: '#f97316', label: 'Opportunities' },
   ]
   return (
     <div className="metrics reveal">
@@ -168,11 +169,11 @@ function Metrics({ title }) {
         {cards.map((card) => (
           <div role="listitem" key={card.label} className="metric" style={{ '--mc': card.color }}>
             <span className="m-ico"><Icon name={card.icon} /></span>
-            <div><b className="m-val" aria-hidden="true">—</b><span className="m-label">{card.label}</span></div>
+            <div><b className="m-val">{network ? network[card.key].toLocaleString('en-GB') : '—'}</b><span className="m-label">{card.label}</span></div>
           </div>
         ))}
       </div>
-      <p className="metrics-note">Stats unavailable in this preview.</p>
+      <p className="metrics-note" role="status">{status === 'loading' ? 'Loading staging totals…' : network ? 'Figures from the staging network.' : 'Staging totals are temporarily unavailable.'}</p>
     </div>
   )
 }
@@ -210,6 +211,19 @@ function AgentConsole({ lines, label }) {
 export default function App() {
   const [menu, setMenu] = useState(false)
   const [scrolled, setScrolled] = useState(false)
+  const [network, setNetwork] = useState(null)
+  const [networkStatus, setNetworkStatus] = useState('loading')
+  useEffect(() => {
+    const controller = new AbortController()
+    let active = true
+    const timeout = setTimeout(() => controller.abort(), 10000)
+    loadNetwork(controller.signal).then((data) => {
+      if (active) { setNetwork(data); setNetworkStatus('ready') }
+    }).catch(() => {
+      if (active) setNetworkStatus('error')
+    }).finally(() => clearTimeout(timeout))
+    return () => { active = false; clearTimeout(timeout); controller.abort() }
+  }, [])
   const active = useActiveSection()
   useReveal()
 
@@ -317,12 +331,16 @@ export default function App() {
               </div>
               <div className="globe-stage reveal">
                 <SceneBoundary fallback={<img className="globe-map" src={import.meta.env.BASE_URL + 'textures/earth_atmos_2048.jpg'} alt="Map of the world" />}>
-                  <Suspense fallback={<div className="globe-canvas" />}><Globe /></Suspense>
+                  <Suspense fallback={<div className="globe-canvas" />}><Globe places={network?.places} /></Suspense>
                   <p className="globe-hint" aria-hidden="true"><span>⟲</span> {globe.hint}</p>
                 </SceneBoundary>
               </div>
             </div>
-            <Metrics title={globe.metricsTitle} />
+            <Metrics title={globe.metricsTitle} network={network} status={networkStatus} />
+            {network?.places.length > 0 && <details className="metrics-note">
+              <summary>Members by city</summary>
+              <ul>{network.places.map((p) => <li key={p.city}>{p.city} · {p.c}</li>)}</ul>
+            </details>}
           </div>
         </section>
 
@@ -503,7 +521,11 @@ export default function App() {
 
             <div className="whatwere">
               <SectionHead eyebrow={whatWere.eyebrow} title={whatWere.title} lede={whatWere.lede} center />
-              <p className="fine reveal">Founder intro video unavailable in this preview.</p>
+              <div className="video reveal">
+                <video aria-label="Pass It Forward founder introduction" controls playsInline preload="none"
+                  poster={import.meta.env.BASE_URL + '../media/founder-intro.jpg'}
+                  src={import.meta.env.BASE_URL + '../media/founder-intro.mp4'} />
+              </div>
               <div className="cards3">
                 {whatWere.points.map((p, i) => (<article key={p.title} className="card reveal" style={{ '--d': `${i * 80}ms` }}><h3>{p.title}</h3><p>{p.body}</p></article>))}
               </div>
