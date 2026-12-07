@@ -1,0 +1,3 @@
+// Public browser configuration for the PIF staging project.
+const SUPABASE_URL = 'https://kjkhvhwykbeblyomiuxj.supabase.co';
+const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imtqa2h2aHd5a2JlYmx5b21pdXhqIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODQzNzUwMDcsImV4cCI6MjA5OTk1MTAwN30.px1jO1L0wMxmSIEqDsw6ZVKETO1ZjXUsEOf7vLeQios';

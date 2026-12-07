@@ -1,0 +1,27 @@
+:root { color-scheme: dark; font-family: Inter, system-ui, sans-serif; color: #eef0ff; background: #05060f; }
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; background: radial-gradient(ellipse at 10% 35%, #34d39912, transparent 50%), radial-gradient(ellipse at 95% 18%, #6d7cff18, transparent 55%), #05060f; }
+a { color: inherit; text-decoration: none; }
+header { display: flex; align-items: center; justify-content: space-between; padding: 1rem max(1.25rem, calc((100% - 72rem) / 2)); border-bottom: 1px solid #252a40; background: #070913; }
+.brand, .login, .back { display: inline-flex; align-items: center; min-height: 44px; }
+.brand { gap: .55rem; font: 700 1.1rem 'Space Grotesk', system-ui, sans-serif; }
+.login { padding: 0 1.1rem; border: 1px solid #414860; border-radius: 100px; font-size: .9rem; }
+main { width: min(64rem, calc(100% - 3rem)); margin: 0 auto; padding: clamp(3rem, 10vh, 8rem) 0; display: grid; grid-template-columns: 1fr 1.15fr; gap: clamp(2rem, 7vw, 6rem); align-items: start; }
+.badge { display: inline-block; padding: .35rem .7rem; border: 1px solid #34d39955; color: #6ce8bd; border-radius: 100px; font-size: .72rem; letter-spacing: .09em; text-transform: uppercase; }
+h1 { margin: 1rem 0; font: 700 clamp(2.6rem, 5vw, 4.8rem)/1.04 'Space Grotesk', system-ui, sans-serif; letter-spacing: -.045em; }
+h1 span { color: #34d399; }
+.intro p, #application-status { line-height: 1.55; color: #b9c0d9; }
+.card { padding: clamp(1.25rem, 4vw, 2.5rem); background: #0c1020; border: 1px solid #313952; border-radius: 1.4rem; }
+fieldset { min-width: 0; padding: 0; margin: 0; border: 0; display: grid; }
+label { font-weight: 600; font-size: .9rem; margin-bottom: .45rem; }
+input, textarea { width: 100%; background: #080c17; color: #eef0ff; font: inherit; font-size: 1rem; border: 1px solid #46506c; border-radius: .65rem; padding: .8rem .9rem; margin-bottom: 1.3rem; }
+textarea { resize: vertical; }
+button { width: 100%; min-height: 48px; cursor: pointer; border: 0; border-radius: 100px; background: #34d399; color: #05140f; font: 700 1rem 'Space Grotesk', system-ui, sans-serif; }
+button:disabled, fieldset:disabled button { opacity: .55; cursor: wait; }
+:focus-visible { outline: 2px solid #65e5bf; outline-offset: 3px; }
+.back { font-size: .9rem; color: #c1c9e0; margin-top: .65rem; }
+.back:hover, .login:hover { text-decoration: underline; }
+#application-status:empty { margin: 0; }
+@media (max-width: 660px) {
+  main { width: min(30rem, calc(100% - 2rem)); grid-template-columns: 1fr; gap: 1rem; padding: 1.75rem 0 max(1.5rem, env(safe-area-inset-bottom)); }
+}

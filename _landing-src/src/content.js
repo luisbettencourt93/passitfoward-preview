@@ -1,7 +1,7 @@
 // All copy below is taken from the live site https://passitfoward.xyz (fetched 6 Dec 2026).
 export const SITE = '../'
 export const LOGIN_URL = SITE + '#login'
-export const APPLY_URL = SITE + '#lp-apply'
+export const APPLY_URL = './apply/'
 export const X_URL = 'https://x.com/MrGentleman93'
 
 export const trustBadges = ['XP-Backed Members', 'Reviewed Applications', 'Forged Deal System', 'Global Community']
