@@ -169,7 +169,7 @@ export const icp = {
 export const globe = {
   eyebrow: 'Global Network',
   title: 'Real people building real things',
-  lede: 'Pass It Forward connects people across time zones.',
+  lede: 'Connected across time zones. The numbers and the map below are read live from the Pass It Forward platform.',
   hint: 'Drag to spin the globe',
   metricsTitle: 'Global Network Metrics',
 }
