@@ -1,4 +1,4 @@
-import{o as e,r as t,t as n}from"./index-DJuh4nJk.js";import{_ as r,a as i,c as a,f as o,g as s,p as c,r as l,s as u,t as d,v as f,x as p,y as m}from"./dist-DBAV1HnC.js";var h=e(t(),1),g=n();function _(e,t,n=1){let r=(90-e)*(Math.PI/180),i=(t+180)*(Math.PI/180);return new p(-n*Math.sin(r)*Math.cos(i),n*Math.cos(r),n*Math.sin(r)*Math.sin(i))}var v=`
+import{o as e,r as t,t as n}from"./index-BV76hEyi.js";import{_ as r,a as i,c as a,f as o,g as s,p as c,r as l,s as u,t as d,v as f,x as p,y as m}from"./dist-BLDSLG-O.js";var h=e(t(),1),g=n();function _(e,t,n=1){let r=(90-e)*(Math.PI/180),i=(t+180)*(Math.PI/180);return new p(-n*Math.sin(r)*Math.cos(i),n*Math.cos(r),n*Math.sin(r)*Math.sin(i))}var v=`
   varying vec2 vUv; varying vec3 vN;
   void main() { vUv = uv; vN = normalize(normalMatrix * normal); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }
 `,y=`
