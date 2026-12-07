@@ -1,0 +1,22 @@
+name: Import verified staging founder video
+on:
+  push:
+    branches: ['media-import/founder-intro-9d389dd4']
+    paths: ['.github/workflows/import-staging-founder-video.yml']
+permissions:
+  contents: write
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Copy the published PIF video into the staging repository
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          curl --proto '=https' --fail --silent --show-error --max-time 75 -o founder.mp4 'https://passitfoward.xyz/052423d4-8017-48c7-bce1-fe1a53ffc98d.mp4'
+          echo '9d389dd43c90edcff9cf2e4921b3444bfde6e049ca57b070a247f117d1938e1d  founder.mp4' | sha256sum --check -
+          python3 -c "import base64,json; json.dump({'encoding':'base64','content':base64.b64encode(open('founder.mp4','rb').read()).decode('ascii')}, open('blob.json','w'))"
+          actual=$(gh api --method POST 'repos/luisbettencourt93/passitfoward-preview/git/blobs' --input blob.json --jq .sha)
+          test "$actual" = '436a2156d2ead9dc94bdbfc931faeea376b622ae'
