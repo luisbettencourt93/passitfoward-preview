@@ -121,7 +121,7 @@ if (!document.querySelector('meta[http-equiv="Content-Security-Policy"]')) {
     "img-src * data: blob:",
     "connect-src 'self' *.supabase.co wss://*.supabase.co buy.stripe.com api.stripe.com cdn.jsdelivr.net",
     "frame-src buy.stripe.com www.youtube.com",
-    "media-src 'self' passitfoward.xyz data:",
+    "media-src 'self' data:",
   ].join('; ');
   document.head.prepend(meta);
 }

@@ -39,8 +39,7 @@
   "description": "Pass It Forward is a global opportunity infrastructure platform where people build trust, show skills, support each other, forge deals, and create real income through community.",
   "publisher": {
     "@type": "Organization",
-    "name": "Pass It Forward",
-    "url": "https://passitfoward.xyz/"
+    "name": "Pass It Forward"
   }
 }
 </script>
@@ -101,6 +100,10 @@
     body { font-family: 'DM Sans', system-ui, sans-serif; background: var(--dark); color: #e2e8f0; line-height: 1.7; scroll-behavior: smooth; }
 
     body:has(input:focus, textarea:focus, select:focus) #pif-ios-install-hint { display: none !important; }
+    #login-route-status {
+      position: fixed; top: 64px; right: 16px; z-index: 101;
+      padding: 8px 14px; border-radius: 8px; background: #111e2e; color: #e8f0f8;
+    }
     @media (max-width: 768px) {
       #apply-form :is(input, textarea) { font-size: 16px !important; }
     }
@@ -2952,7 +2955,7 @@ body.light .nr-state-unread { color:#059669; }
 
 <a href="#dashboard" class="skip-link" style="position:absolute;top:-100px;left:0;background:#2dd4a0;color:#0d1520;padding:8px 16px;z-index:9999;font-size:14px;font-weight:700;text-decoration:none;border-radius:0 0 8px 0;" onfocus="this.style.top='0'" onblur="this.style.top='-100px'">Skip to content</a>
 <!-- iOS PWA install hint — Stage N3a (only shows on iOS Safari, not installed, not dismissed) -->
-<div id="pif-ios-install-hint" style="display:none;position:fixed;bottom:16px;left:16px;right:16px;z-index:9999;background:rgba(11,17,24,0.96);border:1px solid #2d4f6f;border-radius:12px;padding:14px 16px;box-shadow:0 8px 24px rgba(0,0,0,0.4);max-width:520px;margin:0 auto;font-family:'Inter',sans-serif;">
+<div id="pif-ios-install-hint" style="display:none;position:fixed;bottom:16px;left:16px;right:16px;z-index:200;background:rgba(11,17,24,0.96);border:1px solid #2d4f6f;border-radius:12px;padding:14px 16px;box-shadow:0 8px 24px rgba(0,0,0,0.4);max-width:520px;margin:0 auto;font-family:'Inter',sans-serif;">
   <div style="display:flex;align-items:flex-start;gap:12px;">
     <div style="flex-shrink:0;width:32px;height:32px;border-radius:8px;background:rgba(45,212,160,0.12);display:flex;align-items:center;justify-content:center;">
       <i class="fas fa-mobile-alt" style="font-size:14px;color:#2dd4a0;"></i>
@@ -2978,11 +2981,18 @@ body.light .nr-state-unread { color:#059669; }
         setTimeout(function() {
           var el = document.getElementById('pif-ios-install-hint');
           var apply = document.getElementById('lp-apply');
-          if (!el || !apply || !window.IntersectionObserver) return;
+          var loginDialog = document.getElementById('login-modal');
+          if (!el || !apply || !loginDialog || !window.IntersectionObserver) return;
+          var visibleForms = new Set();
           var observer = new IntersectionObserver(function(entries) {
-            el.style.display = entries[entries.length - 1].isIntersecting ? 'none' : 'block';
+            for (var entry of entries) {
+              if (entry.isIntersecting && entry.intersectionRect.height > 0) visibleForms.add(entry.target);
+              else visibleForms.delete(entry.target);
+            }
+            el.style.display = visibleForms.size ? 'none' : 'block';
           });
           observer.observe(apply);
+          observer.observe(loginDialog);
           el.querySelector('button').addEventListener('click', function() {
             observer.disconnect();
             el.remove();
@@ -5068,7 +5078,7 @@ body.light .nr-state-unread { color:#059669; }
       <div id="ev-tweet-preview" style="display:none;background:#0a0f1e;border:1px solid var(--border);border-radius:12px;padding:0.9rem 1rem;margin-bottom:1rem;">
         <div style="color:#4b5563;font-size:0.68rem;font-weight:700;text-transform:uppercase;letter-spacing:1px;margin-bottom:6px;">ANNOUNCEMENT TWEET PREVIEW</div>
         <div id="ev-tweet-text" style="color:#cbd5e1;font-size:0.85rem;line-height:1.6;white-space:pre-wrap;"></div>
-        <div style="color:#1d9bf0;font-size:0.85rem;margin-top:4px;">passitfoward.xyz</div>
+        <div style="color:#1d9bf0;font-size:0.85rem;margin-top:4px;">PIF staging</div>
       </div>
     </div>
 
@@ -5119,6 +5129,7 @@ body.light .nr-state-unread { color:#059669; }
 </footer>
 
 <!-- -- MODALS -- -->
+<p id="login-route-status" role="status" hidden>Checking your sign-in…</p>
 <div id="login-modal" class="modal">
   <div class="modal-content" style="max-width:460px;">
     <div id="auth-no-sb-warning" class="auth-setup-box" style="display:none;">
@@ -5683,28 +5694,10 @@ create policy "raises_delete" on member_raises for delete using (auth.uid() = po
 //   → Your site is live instantly — share the URL
 // ======================================================================
 
-// ── ENV SWITCH (E0) ─────────────────────────────────────────────
-// Default = PRODUCTION. Append ?env=staging to the URL to point THIS SAME FILE
-// at the S4a staging project for testing. Both keys are PUBLIC anon keys
-// (role=anon), not secrets. No effect on the deployed prod default.
-const PIF_ENVS = {
-   production: {
-    appUrl: 'https://passitfoward.xyz/',
-    url: 'https://liujbjfjdycacmaujawu.supabase.co',
-    anon: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImxpdWpiamZqZHljYWNtYXVqYXd1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzI2MzQxMjYsImV4cCI6MjA4ODIxMDEyNn0.g8P98rM5OVFml5_bQY3V5x7nX5CHnVRqITSMu72Wy2Y'
-  },
-  staging: {     appUrl: 'https://luisbettencourt93.github.io/passitfoward-preview/',
-    url: 'https://kjkhvhwykbeblyomiuxj.supabase.co',
-    anon: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imtqa2h2aHd5a2JlYmx5b21pdXhqIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODQzNzUwMDcsImV4cCI6MjA5OTk1MTAwN30.px1jO1L0wMxmSIEqDsw6ZVKETO1ZjXUsEOf7vLeQios'
-  }
-};
-let PIF_ENV = 'staging';
-try {
-  if (new URLSearchParams(location.search).get('env') === 'staging') PIF_ENV = 'staging';
-} catch (e) {}
-const SUPABASE_URL     = PIF_ENVS[PIF_ENV].url;
-const SUPABASE_ANON_KEY = PIF_ENVS[PIF_ENV].anon;
-if (PIF_ENV === 'staging') console.info('%cPIF ENV: STAGING (' + SUPABASE_URL + ')', 'color:#b45309;font-weight:bold');
+// This repository serves the staging app. Auth callbacks and shared links use its Pages URL.
+const STAGING_APP_URL = 'https://luisbettencourt93.github.io/passitfoward-preview/';
+const SUPABASE_URL = 'https://kjkhvhwykbeblyomiuxj.supabase.co';
+const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imtqa2h2aHd5a2JlYmx5b21pdXhqIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODQzNzUwMDcsImV4cCI6MjA5OTk1MTAwN30.px1jO1L0wMxmSIEqDsw6ZVKETO1ZjXUsEOf7vLeQios';
 const STRIPE_PAYMENT_LINK = 'https://buy.stripe.com/bJebIUgIS6Yy8VU1B2dEs00';
 const FOUNDER_EMAIL = null;
 // LOGOUT-FIX v8, ended sessions. When Log out is confirmed, the page records that this exact session has ended,
@@ -6277,7 +6270,7 @@ async function handleForgotPassword(){
   if(!email) return showToast("Enter your email address first");
   if(!sb) return showToast("Not available in demo mode");
   const { error } = await sb.auth.resetPasswordForEmail(email, {
-    redirectTo: PIF_ENVS[PIF_ENV].appUrl
+    redirectTo: STAGING_APP_URL
   });
   if(error) return showToast("❌ " + error.message);
   showToast("📧 Password reset email sent!");
@@ -6679,7 +6672,7 @@ async function handleSignup() {
 
   // Fallback 1: only the email and password are sent, to Auth. The invite code and handle are asked for
   // after the email is confirmed, so nothing has to be kept anywhere in between.
-  const { data, error } = await sb.auth.signUp({ email, password, options: { emailRedirectTo: PIF_ENVS[PIF_ENV].appUrl } });
+  const { data, error } = await sb.auth.signUp({ email, password, options: { emailRedirectTo: STAGING_APP_URL } });
 
   pifResetSignupBtn();
   if (error) return showToast("❌ " + error.message);
@@ -7289,8 +7282,12 @@ async function initAuth(loginRequested) {
     return false;
   }
   try {
-    const { data: { session }, error } = await sb.auth.getSession();
-    if (loginRequested && !session && !error) document.getElementById('login-btn').click();
+    const { data, error } = await sb.auth.getSession().catch(() => ({ error: true }));
+    const session = data?.session;
+    if (loginRequested && !session) {
+      document.getElementById('login-btn').click();
+      if (error) showToast('Your saved sign-in could not be checked. Please sign in again.');
+    }
     if (session?.user) {
       const pifRead = await pifReadProfile(session.user.id);
       // SIGNUP-R2: the account changed (or signed out) while the profile was being read: discard this answer,
@@ -7316,7 +7313,9 @@ async function initAuth(loginRequested) {
       // SIGNUP-R2: the lookup succeeded and found no profile, for example on arriving from the confirmation email.
       if (await pifStartCompletion(session.user)) return true;
     }
-  } catch(e) {}
+  } catch(e) {
+    if (loginRequested) showToast('Could not finish checking your sign-in. Please try Member Login again.');
+  }
   return false;
 }
 
@@ -8190,7 +8189,7 @@ async function postOpportunity() {
   const shouldPostToX = postToX;
 
   if (shouldPostToX) {
-    const tweet = `Just posted on Pass It Forward 🔥\n\n${title}${desc?'\n'+desc:''}\n\nJoin real builders → passitfoward.xyz`;
+    const tweet = `Just posted on Pass It Forward 🔥\n\n${title}${desc?'\n'+desc:''}\n\nJoin real builders → ${STAGING_APP_URL}`;
     shareOnX(tweet);
   }
 
@@ -9427,7 +9426,7 @@ async function submitEvent() {
 
   // X Spaces flow — open announcement tweet only
   if(_evXSpaces) {
-    const tweet = `🎙️ Hosting ${title} on X Spaces — ${month} ${day} at ${time}\nJoin the Pass It Forward community 🔥\n\npassitfoward.xyz`;
+    const tweet = `🎙️ Hosting ${title} on X Spaces — ${month} ${day} at ${time}\nJoin the Pass It Forward community 🔥\n\n${STAGING_APP_URL}`;
     shareOnX(tweet);
     showToast("💡 Tip: Create your Space from the X app, then share the link with the community!");
   }
@@ -14897,7 +14896,7 @@ function _wmV1SharePIF() {
   var shareData = {
     title: 'Pass It Forward',
     text: 'Find work, build trust, and grow your reputation on PIF — a global opportunity platform for builders, founders, and operators.',
-    url: 'https://passitfoward.xyz/'
+    url: STAGING_APP_URL
   };
 
   // Preferred: Web Share API (mobile-first, opens native share sheet)
@@ -15653,7 +15652,7 @@ function showDmModal(poster, title) {
   _oppDmTarget = poster;
   // The person CLICKING is reaching out TO the poster about THEIR opportunity
   _oppDmMessage = `Hey ${poster}! I saw your opportunity "${title}" on Pass It Forward and I'm interested — would love to know more. Feel free to DM me back if you'd like to connect! 🤜`;
-  const xMsg = `I'm interested in "${title}" by ${poster} on Pass It Forward — looking to connect! 🤝\n\nhttps://passitfoward.xyz\n\n#PassItForward`;
+  const xMsg = `I'm interested in "${title}" by ${poster} on Pass It Forward — looking to connect! 🤝\n\n${STAGING_APP_URL}\n\n#PassItForward`;
   document.getElementById('dm-modal-title').textContent = `Reach out to ${sanitize(poster)}`;
   document.getElementById('dm-modal-body').textContent = `Send a message about: "${sanitize(title)}"`;
   document.getElementById('dm-x-link').href = `https://x.com/intent/post?text=${encodeURIComponent(xMsg)}`;
@@ -16833,7 +16832,11 @@ try {
   document.getElementById('login-btn').addEventListener('click',()=>{
     document.getElementById('login-modal').style.display='flex';
     if(typeof showAuthTab==='function') showAuthTab('login');
-    if(!sb){const w=document.getElementById('auth-no-sb-warning');if(w)w.style.display='block';}
+    if (!sb) {
+      const warning = document.getElementById('auth-no-sb-warning');
+      if (!pifIsLocalDevHost()) warning.textContent = 'Staging sign-in is unavailable. Refresh the page to try again.';
+      warning.style.display = 'block';
+    }
   });
   document.getElementById('logout-btn').addEventListener('click', logout);
 } catch(e) { console.warn('Login listener error:', e.message); }
@@ -17208,12 +17211,16 @@ function setupRealtimeSubscriptions() {
 
 async function init() {
   const loginRequested = location.hash === '#login';
-  if (loginRequested) history.replaceState(history.state, '', location.pathname + location.search);
+  const loginStatus = document.getElementById('login-route-status');
+  if (loginRequested) {
+    history.replaceState(history.state, '', location.pathname + location.search);
+    loginStatus.hidden = false;
+  }
   loadHeroStats(); // live stats for landing page
   loadLandingTestimonials(); // live testimonials for landing page
-  await loadRoadmapTicks();
   renderFilters();
   const loggedIn = await initAuth(loginRequested);
+  loginStatus.hidden = true;
 
   // Handle password recovery redirect from Supabase
   if(sb) {
@@ -17301,7 +17308,8 @@ async function init() {
   } else {
     document.getElementById('apply-card').style.display = 'block';
     document.querySelectorAll('.member-link').forEach(l => l.style.display = 'none');
-    // Still load public opportunities and testimonials
+    // Public content can load once the sign-in route has been decided.
+    loadRoadmapTicks().catch(() => console.warn('Staging roadmap unavailable'));
     loadOpportunitiesAndRender();
     loadAndRenderTestimonials();
   }
@@ -19345,7 +19353,7 @@ async function sendInviteToApplicant(xHandle) {
 
   await navigator.clipboard.writeText(code);
 
-  const msg = `Hey! Your Pass It Forward application has been accepted 🎉 Here's your invite code: ${code} → passitfoward.xyz`;
+  const msg = `Hey! Your Pass It Forward application has been accepted 🎉 Here's your invite code: ${code} → ${STAGING_APP_URL}`;
   window.open(`https://twitter.com/messages/compose?recipient_id=&text=${encodeURIComponent(msg)}`, '_blank');
 
   showToast(`✅ Code ${code} copied and reserved for ${cleanHandle}`);
