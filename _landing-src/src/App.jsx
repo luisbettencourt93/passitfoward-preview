@@ -1,6 +1,6 @@
 import { Component, lazy, Suspense, useEffect, useRef, useState } from 'react'
 import * as C from './content.js'
-import { loadNetwork } from './network.js'
+import { loadNetwork, fmtPlus, acrossCountries, globeLede } from './network.js'
 
 const Scene = lazy(() => import('./Scene.jsx'))
 const Globe = lazy(() => import('./Globe.jsx'))
@@ -155,25 +155,46 @@ function Faq() {
   )
 }
 
-function Metrics({ title, network, status }) {
+function Metrics({ live, title }) {
+  const d = live.data, st = live.status
   const cards = [
-    { key: 'member_count', icon: 'user', color: '#2dd4a0', label: 'Members' },
-    { key: 'settled_deal_count', icon: 'deal', color: '#f97316', label: 'Settled Deals' },
-    { key: 'xp_total', icon: 'chart', color: '#60a5fa', label: 'Member XP' },
-    { key: 'opportunity_count', icon: 'brief', color: '#f97316', label: 'Opportunities' },
+    { k: 'members', icon: 'user', color: '#2dd4a0', v: d?.members, label: 'Members' },
+    { k: 'deals', icon: 'deal', color: '#f97316', v: d?.deals, label: 'Deals Forged' },
+    { k: 'xp', icon: 'chart', color: '#60a5fa', v: d?.xp, label: 'XP Earned' },
+    { k: 'opps', icon: 'brief', color: '#f97316', v: d?.opps, label: 'Live Opportunities' },
   ]
   return (
-    <div className="metrics reveal">
+    <div className="metrics reveal" aria-busy={st === 'loading'}>
       <div className="metrics-head"><i /><span>{title}</span><i /></div>
       <div className="metrics-grid" role="list">
-        {cards.map((card) => (
-          <div role="listitem" key={card.label} className="metric" style={{ '--mc': card.color }}>
-            <span className="m-ico"><Icon name={card.icon} /></span>
-            <div><b className="m-val">{network ? network[card.key].toLocaleString('en-GB') : '—'}</b><span className="m-label">{card.label}</span></div>
+        {cards.map((c) => (
+          <div role="listitem" key={c.k} className={`metric ${st}`} style={{ '--mc': c.color }}>
+            <span className="m-ico"><Icon name={c.icon} /></span>
+            <div>
+              <b className="m-val">{st === 'loading' ? <span className="m-skel" aria-label="Loading" /> : fmtPlus(c.v)}</b>
+              <span className="m-label">{c.label}</span>
+            </div>
           </div>
         ))}
       </div>
-      <p className="metrics-note" role="status">{status === 'loading' ? 'Loading staging totals…' : network ? 'Figures from the staging network.' : 'Staging totals are temporarily unavailable.'}</p>
+      <p className="metrics-note" role="status">
+        {st === 'loading' && 'Loading live numbers…'}
+        {st === 'error' && 'Live numbers are unavailable right now. Please check back in a moment.'}
+        {st === 'ready' && <><span className="live-dot" /> Live from the Pass It Forward platform</>}
+      </p>
+    </div>
+  )
+}
+
+function GlobeCaption({ live }) {
+  const d = live.data
+  if (live.status === 'loading') return <p className="fine" role="status">Loading live member locations…</p>
+  if (live.status === 'error' || !d) return <p className="fine" role="status">Live member locations are unavailable right now.</p>
+  const located = d.places.reduce((s, p) => s + p.c, 0)
+  return (
+    <div className="globe-places">
+      <p className="fine" role="status">{located} member{located === 1 ? '' : 's'} shared a city · {d.places.length} cit{d.places.length === 1 ? 'y' : 'ies'} · {d.countries} countr{d.countries === 1 ? 'y' : 'ies'} on the map</p>
+      <ul>{d.places.map((p) => <li key={p.city}>{p.city} <b>{p.c}</b></li>)}</ul>
     </div>
   )
 }
@@ -211,16 +232,15 @@ function AgentConsole({ lines, label }) {
 export default function App() {
   const [menu, setMenu] = useState(false)
   const [scrolled, setScrolled] = useState(false)
-  const [network, setNetwork] = useState(null)
-  const [networkStatus, setNetworkStatus] = useState('loading')
+  const [live, setLive] = useState({ status: 'loading', data: null })
   useEffect(() => {
     const controller = new AbortController()
     let active = true
     const timeout = setTimeout(() => controller.abort(), 10000)
     loadNetwork(controller.signal).then((data) => {
-      if (active) { setNetwork(data); setNetworkStatus('ready') }
+      if (active) setLive({ status: 'ready', data })
     }).catch(() => {
-      if (active) setNetworkStatus('error')
+      if (active) setLive({ status: 'error', data: null })
     }).finally(() => clearTimeout(timeout))
     return () => { active = false; clearTimeout(timeout); controller.abort() }
   }, [])
@@ -314,7 +334,7 @@ export default function App() {
                 <article key={c.title} className="card reveal" style={{ '--d': `${i * 80}ms` }}>
                   <span className="ico"><Icon name={c.icon} /></span>
                   <h3>{c.title}</h3>
-                  <p>{c.body}</p>
+                  <p>{c.icon === 'globe' ? acrossCountries(live) : c.body}</p>
                 </article>
               ))}
             </div>
@@ -327,20 +347,21 @@ export default function App() {
               <div className="reveal">
                 <p className="eyebrow">{globe.eyebrow}</p>
                 <h2>{globe.title}</h2>
-                <p className="lede">{globe.lede}</p>
+                <p className="lede">{globeLede(globe.lede, live)}</p>
+                <ul className="globe-keys">
+                  <li><i className="k-dot" aria-hidden="true" />Member cities</li>
+                  <li><i className="k-arc" aria-hidden="true" />Links to the busiest city</li>
+                </ul>
+                <GlobeCaption live={live} />
               </div>
               <div className="globe-stage reveal">
                 <SceneBoundary fallback={<img className="globe-map" src={import.meta.env.BASE_URL + 'textures/earth_atmos_2048.jpg'} alt="Map of the world" />}>
-                  <Suspense fallback={<div className="globe-canvas" />}><Globe places={network?.places} /></Suspense>
+                  <Suspense fallback={<div className="globe-canvas" />}><Globe places={live.data?.places} /></Suspense>
                   <p className="globe-hint" aria-hidden="true"><span>⟲</span> {globe.hint}</p>
                 </SceneBoundary>
               </div>
             </div>
-            <Metrics title={globe.metricsTitle} network={network} status={networkStatus} />
-            {network?.places.length > 0 && <details className="metrics-note">
-              <summary>Members by city</summary>
-              <ul>{network.places.map((p) => <li key={p.city}>{p.city} · {p.c}</li>)}</ul>
-            </details>}
+            <Metrics live={live} title={globe.metricsTitle} />
           </div>
         </section>
 

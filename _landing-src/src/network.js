@@ -23,5 +23,29 @@ export async function loadNetwork(signal) {
     }
     return { city, c: count, lat, lon }
   })
-  return { ...data, places }
+  const countries = new Set(places.map(({ city }) => city.split(', ')[1] || city)).size
+  return {
+    members: data.member_count,
+    deals: data.settled_deal_count,
+    xp: data.xp_total,
+    opps: data.opportunity_count,
+    places,
+    countries,
+  }
+}
+
+export const fmtPlus = (n) => (n === null || n === undefined ? '—' : `${n >= 1000 ? Math.floor(n / 1000) + 'k' : n}+`)
+
+// Live country count, matching the globe (unique countries from mapped member cities).
+// No number unless the live read succeeded and at least one country is on the map.
+export function acrossCountries(live) {
+  const n = live?.status === 'ready' ? live.data?.countries : null
+  if (n == null || n < 1) return 'Connect with members across a growing global network.'
+  return `Connect with members across ${n} ${n === 1 ? 'country' : 'countries'}.`
+}
+
+export function globeLede(base, live) {
+  const n = live?.status === 'ready' ? live.data?.countries : null
+  if (n == null || n < 1) return base
+  return `Connected across time zones. Members across ${n} ${n === 1 ? 'country' : 'countries'}. The numbers and the map below are read live from the Pass It Forward platform.`
 }
