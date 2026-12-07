@@ -1,6 +1,6 @@
 # PIF landing page for staging
 
-This copy is built from the 6 December landing-page handoff. The staging page belongs at `/passitfoward-preview/landing/`. The member app remains at the parent URL. All login links open the staging member app. Request access opens its existing `#lp-apply` section.
+The landing page runs at `/passitfoward-preview/landing/`. Member Login opens `../#login` in the same tab. The staging app handles the session and opens sign-in or the member dashboard. Request access opens the app’s existing `../#lp-apply` section.
 
 ## Build
 

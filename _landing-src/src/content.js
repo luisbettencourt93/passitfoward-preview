@@ -1,5 +1,6 @@
 // All copy below is taken from the live site https://passitfoward.xyz (fetched 6 Dec 2026).
-export const SITE = 'https://luisbettencourt93.github.io/passitfoward-preview/'
+export const SITE = '../'
+export const LOGIN_URL = SITE + '#login'
 export const APPLY_URL = SITE + '#lp-apply'
 export const X_URL = 'https://x.com/MrGentleman93'
 
@@ -272,7 +273,7 @@ export const closing = {
   title: ['Ready to ', 'build', ' something real?'],
   body: "We are intentionally small and selective. If accepted, you'll receive your private invite code by X DM.",
   note: 'Invite-only · Applications reviewed · Built for meaningful participation',
-  member: 'Already a member? Open the staging site and choose Login.',
+  member: 'Already a member? Open Member Login to sign in to PIF staging.',
 }
 
 export const footer = {

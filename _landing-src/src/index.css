@@ -133,7 +133,7 @@ em { font-style: normal; }
 .brand.small { font-size: 13px; }
 .logo-icon { width: 20px; height: 20px; color: var(--green); flex: none; }
 .nav-right { display: flex; align-items: center; gap: 14px; }
-.burger { width: 30px; height: 22px; background: none; border: 0; cursor: pointer; display: flex; flex-direction: column; justify-content: space-between; padding: 2px 0; }
+.burger { width: 44px; height: 44px; background: none; border: 0; cursor: pointer; display: flex; flex-direction: column; justify-content: space-between; padding: 12px 7px; }
 .burger span { height: 2.5px; border-radius: 2px; background: #c9ccd4; transition: transform .25s, opacity .25s; }
 .burger.open span:nth-child(1) { transform: translateY(8.5px) rotate(45deg); }
 .burger.open span:nth-child(2) { opacity: 0; }

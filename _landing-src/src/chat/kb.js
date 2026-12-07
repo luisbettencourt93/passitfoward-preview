@@ -19,7 +19,7 @@ const FAQ_KEYS = {
   'What is NEXAR?': 'nexar ai assistant agent operator bot chatgpt llm pro price cost subscription messages anthropic',
   'Are deals recorded on-chain?': 'icp internet computer blockchain chain onchain crypto web3 verify verified verification dfinity record permanent',
   'How do community funds and member raises work?': 'fund funds community pot raise raises fundraising project funds donate donation',
-  'Who is behind Pass It Forward?': 'founder luis miguel who owner team behind created made built started start mrgentleman93',
+  'Who is behind Pass It Forward?': 'founder luis miguel who runs running owner team behind created made built started start mrgentleman93',
   'How can my brand partner with Pass It Forward?': 'partner partnership advertise advertising ad ads brand sponsor promote marketing',
 }
 const FAQ_LINKS = {
@@ -38,13 +38,14 @@ export const KB = [
   { q: 'Is Pass It Forward free?', keys: 'free cost price fees fee pay join membership', a: `${C.forged.lede} NEXAR has a free tier (5 messages a day) and NEXAR Pro is £2.75 a month. Access is invite-only and founder-approved.`, links: [A] },
   { q: 'How much does NEXAR Pro cost?', keys: 'nexar pro price cost pricing how much £2.75 month subscription free tier 5 messages unlimited', a: `NEXAR's free tier allows 5 messages a day. ${C.nexar.pro.name}: ${C.nexar.pro.items.join(', ')}.`, links: [sec('nexar', 'See NEXAR')] },
   { q: 'Where are members from?', keys: 'countries country global worldwide where members community international world globe', a: 'Pass It Forward connects builders across time zones. Member locations and network totals are unavailable in this preview.', links: [sec('community', 'See the globe')] },
+  { q: 'How many members are there?', keys: 'size number count total network members people', a: 'The live member count is switched off for this staging preview. You can still explore how the community works.', links: [sec('community', 'See the community')] },
   { q: 'What do members get inside?', keys: 'features inside platform members get live market community hub directory messages leaderboard challenges events stats', a: C.inside.items.map((i) => `${i.title}: ${i.body}`).join(' '), links: [sec('inside', 'Inside the platform')] },
   { q: 'What are the community guidelines?', keys: 'rules guidelines behaviour behavior spam promo', a: C.inside.guidelines.join('. ') + '.', links: [] },
   { q: 'What happens when both say delivered?', keys: 'outcome outcomes delivered both success bonus xp returned', a: C.forged.outcomes.map((o) => `${o.label}: ${o.points.join('; ')}.`).join(' '), links: [sec('forged', 'The Forged System')] },
   { q: 'Why does the Forged system work?', keys: 'why works accountability trust middlemen no contracts lawyers', a: C.forged.why.map((w) => `${w.title}: ${w.body}`).join(' '), links: [] },
   { q: 'How does advertising work?', keys: 'ad submit review go live featured partner placement verified audience', a: C.partner.how.map((h) => `${h.n}. ${h.title}: ${h.body}`).join(' ') + ' ' + C.partner.cta.body, links: [X, sec('partner', 'Partner with Us')] },
   { q: 'What is on the roadmap?', keys: 'roadmap plans next upcoming timeline future', a: `${C.roadmap.title}. ${C.roadmap.body}`, links: [X] },
-  { q: 'How do I log in?', keys: 'login log in sign in member account password', a: C.closing.member, links: [{ label: 'Open PIF staging', href: C.SITE }] },
+  { q: 'How do I log in?', keys: 'login log in sign in member account password', a: C.closing.member, links: [{ label: 'Member Login on staging', href: C.LOGIN_URL }] },
   { q: 'How do the weekly challenges work?', keys: 'challenge challenges weekly monday reward earn xp', a: C.inside.items.find((i) => i.title === 'Challenges').body, links: [] },
 ]
 

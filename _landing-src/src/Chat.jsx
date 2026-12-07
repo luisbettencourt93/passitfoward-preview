@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { localAnswer } from './chat/engine.js'
 import { SUGGESTED, GREETING } from './chat/kb.js'
+import { X_URL } from './content.js'
 
 export default function Chat({ onSection }) {
   const [open, setOpen] = useState(false)
@@ -51,7 +52,7 @@ export default function Chat({ onSection }) {
                 <div className="msg-links">
                   {m.links.map((l) => l.section
                     ? <button key={l.label} onClick={() => { onSection(l.section); if (innerWidth < 768) setOpen(false) }}>{l.label} ↓</button>
-                    : <a key={l.label} href={l.href} target="_blank" rel="noopener noreferrer">{l.label} ↗</a>)}
+                    : <a key={l.label} href={l.href} target={l.href === X_URL ? '_blank' : undefined} rel={l.href === X_URL ? 'noopener noreferrer' : undefined}>{l.label} {l.href === X_URL ? '↗' : '→'}</a>)}
                 </div>
               )}
             </div>

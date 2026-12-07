@@ -8,8 +8,8 @@
 <meta name="description" content="Pass It Forward is a global opportunity infrastructure platform where people build trust, show skills, support each other, forge deals, and create real income through community.">
 <meta name="keywords" content="Pass It Forward, opportunity infrastructure, skills marketplace, global community, member support, forge deals, XP reputation, remote work, NEXAR AI">
 <meta name="author" content="Pass It Forward">
-<meta name="robots" content="index, follow">
-<link rel="canonical" href="https://passitfoward.xyz/">
+<meta name="robots" content="noindex, nofollow">
+<link rel="canonical" href="https://luisbettencourt93.github.io/passitfoward-preview/">
 
 <!-- PWA / Stage N3a foundation -->
 <link rel="manifest" href="manifest.json">
@@ -23,7 +23,7 @@
 <meta property="og:type" content="website">
 <meta property="og:title" content="Pass It Forward | Opportunity Infrastructure">
 <meta property="og:description" content="A global platform for skills, trust, support, deals, and member-to-member opportunity.">
-<meta property="og:url" content="https://passitfoward.xyz/">
+<meta property="og:url" content="https://luisbettencourt93.github.io/passitfoward-preview/">
 <meta property="og:site_name" content="Pass It Forward">
 
 <meta name="twitter:card" content="summary">
@@ -35,7 +35,7 @@
   "@type": "WebSite",
   "name": "Pass It Forward",
   "alternateName": "Pass It Forward Opportunity Infrastructure",
-  "url": "https://passitfoward.xyz/",
+  "url": "https://luisbettencourt93.github.io/passitfoward-preview/",
   "description": "Pass It Forward is a global opportunity infrastructure platform where people build trust, show skills, support each other, forge deals, and create real income through community.",
   "publisher": {
     "@type": "Organization",
@@ -99,6 +99,11 @@
     .auth-setup-box a { color:#f59e0b; }
     * { margin:0; padding:0; box-sizing:border-box; }
     body { font-family: 'DM Sans', system-ui, sans-serif; background: var(--dark); color: #e2e8f0; line-height: 1.7; scroll-behavior: smooth; }
+
+    body:has(input:focus, textarea:focus, select:focus) #pif-ios-install-hint { display: none !important; }
+    @media (max-width: 768px) {
+      #apply-form :is(input, textarea) { font-size: 16px !important; }
+    }
 
     /* HEADER */
     header { background: rgba(10,15,30,0.95); backdrop-filter: blur(20px); color: white; padding: 0 5%; position: sticky; top: 0; z-index: 100; border-bottom: 1px solid var(--border); }
@@ -2495,11 +2500,10 @@ body.light .nr-state-unread { color:#059669; }
   .logo {
     flex: 1 1 auto !important;
     min-width: 0 !important;
-    max-width: 150px !important;
+    max-width: none !important;
     font-size: 0.78rem !important;
-    overflow: hidden !important;
-    text-overflow: ellipsis !important;
-    white-space: nowrap !important;
+    white-space: normal !important;
+    line-height: 1.1;
   }
 
   .header-right,
@@ -2957,7 +2961,7 @@ body.light .nr-state-unread { color:#059669; }
       <div style="font-size:13px;font-weight:600;color:#e8f0f8;margin-bottom:4px;">Install PIF on your home screen</div>
       <div style="font-size:11px;color:#94a3b8;line-height:1.45;">Tap the <i class="fas fa-share" style="font-size:10px;"></i> Share button below, then "Add to Home Screen" for the full app experience.</div>
     </div>
-    <button type="button" onclick="document.getElementById('pif-ios-install-hint').style.display='none';try{localStorage.setItem('pif_ios_install_hint_dismissed','1');}catch(e){}" style="flex-shrink:0;background:transparent;border:none;color:#5a7a9a;cursor:pointer;font-size:18px;line-height:1;padding:0;margin-top:-4px;" aria-label="Dismiss">×</button>
+    <button type="button" style="flex-shrink:0;background:transparent;border:none;color:#5a7a9a;cursor:pointer;font-size:18px;line-height:1;padding:0;margin-top:-4px;" aria-label="Dismiss">×</button>
   </div>
 </div>
 <script>
@@ -2973,7 +2977,17 @@ body.light .nr-state-unread { color:#059669; }
       if (isIOS && isSafari && !isStandalone && !iosStandalone && !dismissed) {
         setTimeout(function() {
           var el = document.getElementById('pif-ios-install-hint');
-          if (el) el.style.display = 'block';
+          var apply = document.getElementById('lp-apply');
+          if (!el || !apply || !window.IntersectionObserver) return;
+          var observer = new IntersectionObserver(function(entries) {
+            el.style.display = entries[entries.length - 1].isIntersecting ? 'none' : 'block';
+          });
+          observer.observe(apply);
+          el.querySelector('button').addEventListener('click', function() {
+            observer.disconnect();
+            el.remove();
+            try { localStorage.setItem('pif_ios_install_hint_dismissed', '1'); } catch (e) {}
+          });
         }, 3000);
       }
     } catch (e) {
@@ -3427,16 +3441,7 @@ body.light .nr-state-unread { color:#059669; }
     <div style="text-align:center;margin-bottom:40px;">
       <span class="lp-section-tag">Our Story</span>
       <h2 style="font-family:'Space Grotesk',sans-serif;font-size:clamp(32px,5vw,52px);font-weight:700;line-height:1.1;color:#e8f0f8;margin-bottom:16px;">What we're <span style="color:#2dd4a0;">about</span></h2>
-      <p style="color:#5a7a9a;font-size:16px;max-width:560px;margin:0 auto;line-height:1.65;">Watch how Pass It Forward is changing the way builders work together — built on trust, powered by action.</p>
-    </div>
-
-    <!-- VIDEO -->
-    <div style="background:#111e2e;border:1px solid #2d4f6f;border-radius:16px;overflow:hidden;margin-bottom:40px;">
-      <video controls playsinline style="width:100%;display:block;border-radius:16px;">
-        <source src="https://passitfoward.xyz/052423d4-8017-48c7-bce1-fe1a53ffc98d.mp4" type="video/mp4">
-        <track kind="captions" label="English" srclang="en" src="data:text/vtt,WEBVTT" default>
-        Your browser does not support the video tag.
-      </video>
+      <p style="color:#5a7a9a;font-size:16px;max-width:560px;margin:0 auto;line-height:1.65;">The founder intro video is unavailable in this staging preview.</p>
     </div>
 
     <!-- KEY POINTS -->
@@ -7270,21 +7275,22 @@ function pifSignedOutUnsaved() {
   document.body.appendChild(cover);
 }
 
-async function initAuth() {
+async function initAuth(loginRequested) {
   if (!sb) {
     // A saved demo account is only ever restored on a developer's own machine. On a hosted page it is ignored.
-    if (!pifIsLocalDevHost()) return false;
-    const demo = localStorage.getItem('pf_demo_user');
+    const demo = pifIsLocalDevHost() && localStorage.getItem('pf_demo_user');
     if (demo) {
       try {
         currentUser = JSON.parse(demo);
         return true;
       } catch(e) {}
     }
+    if (loginRequested) document.getElementById('login-btn').click();
     return false;
   }
   try {
-    const { data: { session } } = await sb.auth.getSession();
+    const { data: { session }, error } = await sb.auth.getSession();
+    if (loginRequested && !session && !error) document.getElementById('login-btn').click();
     if (session?.user) {
       const pifRead = await pifReadProfile(session.user.id);
       // SIGNUP-R2: the account changed (or signed out) while the profile was being read: discard this answer,
@@ -7329,7 +7335,7 @@ function closeNavMore() {
   document.getElementById('nav-more-dropdown').classList.remove('open');
 }
 document.addEventListener('click', () => closeNavMore());
-function showMemberTabs() {
+function showMemberTabs(initialTab) {
   if (!currentUser) return;
   const fib = document.getElementById('founder-invite-btn');
 if (fib) fib.style.display = isFounder() ? 'flex' : 'none';
@@ -7388,7 +7394,7 @@ if (pn) pn.textContent = xIdentity;
     setInterval(pingPresence, 120000);
     setInterval(renderActiveMembers, 30000);
   }
-  const lastTab = localStorage.getItem('pf_active_tab') || 'dashboard';
+  const lastTab = initialTab || localStorage.getItem('pf_active_tab') || 'dashboard';
   switchTab(lastTab);
   renderGoal();
   refreshTaskUI();
@@ -17201,11 +17207,13 @@ function setupRealtimeSubscriptions() {
 }
 
 async function init() {
+  const loginRequested = location.hash === '#login';
+  if (loginRequested) history.replaceState(history.state, '', location.pathname + location.search);
   loadHeroStats(); // live stats for landing page
   loadLandingTestimonials(); // live testimonials for landing page
   await loadRoadmapTicks();
   renderFilters();
-  const loggedIn = await initAuth();
+  const loggedIn = await initAuth(loginRequested);
 
   // Handle password recovery redirect from Supabase
   if(sb) {
@@ -17278,7 +17286,7 @@ async function init() {
       location.reload();
       return;
     }
-    showMemberTabs();
+    showMemberTabs(loginRequested ? 'dashboard' : undefined);
     renderGoal();
     // -- ALWAYS hydrate xp + locked_xp from the live DB on every page load --
     // This is the canonical path. Don't trust whatever initAuth cached.

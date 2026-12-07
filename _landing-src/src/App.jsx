@@ -248,13 +248,13 @@ export default function App() {
           <button className={`burger ${menu ? 'open' : ''}`} aria-label={menu ? 'Close menu' : 'Open menu'} aria-expanded={menu} aria-controls="mobile-menu" onClick={() => setMenu(!menu)}>
             <span /><span /><span />
           </button>
-          <a href={C.SITE} className="nav-login" target="_blank" rel="noopener noreferrer">Login</a>
+          <a href={C.LOGIN_URL} className="nav-login">Login</a>
         </div>
         <nav id="mobile-menu" className={`menu ${menu ? 'show' : ''}`} aria-label="Mobile" hidden={false} inert={!menu ? true : undefined}>
           <a href="#home" onClick={go('home')}>Home</a>
           {NAV.map(([id, label]) => <a key={id} href={`#${id}`} onClick={go(id)}>{label}</a>)}
-          <a href={C.APPLY_URL} target="_blank" rel="noopener noreferrer" className="menu-cta">Request access →</a>
-          <a href={C.SITE} target="_blank" rel="noopener noreferrer">Login</a>
+          <a href={C.APPLY_URL} className="menu-cta">Request access →</a>
+          <a href={C.LOGIN_URL}>Login</a>
         </nav>
       </header>
 
@@ -274,7 +274,7 @@ export default function App() {
               A 24/7 opportunity market where people find work, create deals, build reputation, and use NEXAR to move faster, follow up smarter, and turn action into results.
             </p>
             <div className="actions">
-              <a className="btn primary" href={C.APPLY_URL} target="_blank" rel="noopener noreferrer">Request access <span className="arr">→</span></a>
+              <a className="btn primary" href={C.APPLY_URL}>Request access <span className="arr">→</span></a>
               <a className="btn ghost" href="#how" onClick={go('how')}>How It Works
                 <span className="play"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 7.5v9l7-4.5z" fill="currentColor" /></svg></span>
               </a>
@@ -555,7 +555,7 @@ export default function App() {
               <h2>{closing.title[0]}<span className="c-green">{closing.title[1]}</span>{closing.title[2]}</h2>
               <p className="lede">{closing.body}</p>
               <div className="actions center">
-                <a className="btn primary" href={C.APPLY_URL} target="_blank" rel="noopener noreferrer">Request access <span className="arr">→</span></a>
+            <a className="btn primary" href={C.APPLY_URL}>Request access <span className="arr">→</span></a>
                 <a className="btn ghost" href={C.X_URL} target="_blank" rel="noopener noreferrer">Follow on X</a>
               </div>
               <p className="fine">{closing.note}</p>
@@ -578,13 +578,13 @@ export default function App() {
           <nav aria-label="Connect">
             <h4>Connect</h4>
             <a href={C.X_URL} target="_blank" rel="noopener noreferrer">Follow on X</a>
-            <a href={C.APPLY_URL} target="_blank" rel="noopener noreferrer">Request access</a>
-            <a href={C.SITE} target="_blank" rel="noopener noreferrer">Member Login</a>
+            <a href={C.APPLY_URL}>Request access</a>
+            <a href={C.LOGIN_URL}>Member Login</a>
           </nav>
         </div>
         <div className="wrap foot-base">
           <span>{footer.legal} {footer.founded}</span>
-          <a href={C.SITE} target="_blank" rel="noopener noreferrer">PIF staging</a>
+          <a href={C.SITE}>PIF staging</a>
         </div>
       </footer>
 

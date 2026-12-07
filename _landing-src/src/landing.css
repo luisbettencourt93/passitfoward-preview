@@ -17,8 +17,11 @@ body { overflow-x: hidden; }
 .nav-right { margin-left: auto; flex-direction: row; }
 @media (min-width: 1000px) { .nav-links { display: flex; } .nav-right { margin-left: 0; } .burger { display: none; } .menu { display: none; } }
 .menu .menu-cta { color: var(--green); font-weight: 600; }
-.menu { max-height: 0; }
-.menu.show { max-height: 520px; }
+.menu { max-height: 0; background: #060a12; }
+.menu.show { max-height: calc(100dvh - 64px); overflow-y: auto; }
+@media (max-width: 999px) {
+  .nav .brand, .footer .brand, .footer nav a { align-content: center; min-height: 44px; }
+}
 
 /* layout helpers */
 .sec { padding: clamp(4.5rem, 10vw, 7.5rem) 0; position: relative; border-top: 1px solid var(--line); }
