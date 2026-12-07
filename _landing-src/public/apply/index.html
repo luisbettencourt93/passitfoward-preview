@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#05060f">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Request access | Pass It Forward staging</title>
+  <link rel="icon" href="../favicon.svg">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap">
+  <link rel="stylesheet" href="apply.css">
+  <script defer src="../../staging-public-config.js"></script>
+  <script defer src="apply.js"></script>
+</head>
+<body>
+  <header>
+    <a class="brand" href="../"><img src="../favicon.svg" width="32" height="32" alt="">Pass It Forward</a>
+    <a class="login" href="../../#login">Login</a>
+  </header>
+  <main>
+    <div class="intro">
+      <span class="badge">Staging preview</span>
+      <h1>Request <span>access.</span></h1>
+      <p>Tell us what you’d bring to Pass It Forward. If your application is accepted, we’ll send your private invite code by DM on X.</p>
+    </div>
+    <section class="card" aria-label="Membership application">
+      <form id="apply-form" method="post">
+        <fieldset disabled>
+          <label for="full-name">Full name</label>
+          <input id="full-name" name="full_name" autocomplete="name" required>
+          <label for="x-handle">X handle</label>
+          <input id="x-handle" name="x_handle" placeholder="@yourname" autocapitalize="none" spellcheck="false" pattern="@?[A-Za-z0-9_]{1,15}" title="Use your X username, with or without the @." required>
+          <label for="skills">Your skills and what you bring to the community</label>
+          <textarea id="skills" name="skills" rows="4" required></textarea>
+          <button type="submit">Submit application <span aria-hidden="true">→</span></button>
+        </fieldset>
+      </form>
+      <p id="application-status" role="status" tabindex="-1"></p>
+      <noscript>Enable JavaScript to submit your application.</noscript>
+      <a href="../" class="back">← Back to the landing page</a>
+    </section>
+  </main>
+</body>
+</html>
