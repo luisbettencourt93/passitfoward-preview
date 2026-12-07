@@ -4,6 +4,11 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <script>
+    // Capture the original entry before the auth client consumes a confirmation or recovery URL.
+    const pifHomeEntry = !location.search && !location.hash;
+    if (pifHomeEntry) document.documentElement.classList.add('checking-home-session');
+  </script>
   <title>Pass It Forward | Opportunity Infrastructure</title>
 <meta name="description" content="Pass It Forward is a global opportunity infrastructure platform where people build trust, show skills, support each other, forge deals, and create real income through community.">
 <meta name="keywords" content="Pass It Forward, opportunity infrastructure, skills marketplace, global community, member support, forge deals, XP reputation, remote work, NEXAR AI">
@@ -100,6 +105,13 @@
     body { font-family: 'DM Sans', system-ui, sans-serif; background: var(--dark); color: #e2e8f0; line-height: 1.7; scroll-behavior: smooth; }
 
     body:has(input:focus, textarea:focus, select:focus) #pif-ios-install-hint { display: none !important; }
+    #home-entry-status { display: none; }
+    .checking-home-session body > :not(#home-entry-status) { visibility: hidden; }
+    .checking-home-session #home-entry-status {
+      display: block; position: fixed; inset: 0; z-index: 10000;
+      padding: 2rem; background: #0b1118; color: #e8f0f8;
+    }
+    #home-entry-status a { color: #2dd4a0; }
     #login-route-status {
       position: fixed; top: 64px; right: 16px; z-index: 101;
       padding: 8px 14px; border-radius: 8px; background: #111e2e; color: #e8f0f8;
@@ -2952,6 +2964,10 @@ body.light .nr-state-unread { color:#059669; }
  </style> 
 </head>
 <body>
+<div id="home-entry-status">
+  <p role="status">Checking your sign-in…</p>
+  <a href="landing/">Open the PIF homepage</a>
+</div>
 
 <a href="#dashboard" class="skip-link" style="position:absolute;top:-100px;left:0;background:#2dd4a0;color:#0d1520;padding:8px 16px;z-index:9999;font-size:14px;font-weight:700;text-decoration:none;border-radius:0 0 8px 0;" onfocus="this.style.top='0'" onblur="this.style.top='-100px'">Skip to content</a>
 <!-- iOS PWA install hint — Stage N3a (only shows on iOS Safari, not installed, not dismissed) -->
@@ -3013,7 +3029,7 @@ body.light .nr-state-unread { color:#059669; }
       <span></span><span></span><span></span>
     </button>
     <nav id="main-nav">
-      <a onclick="switchTab('hero');return false" id="nav-home">Home</a>
+      <a href="landing/" id="nav-home">Home</a>
       <a onclick="switchTab('about');return false" id="nav-about">About Us</a>
       <a onclick="switchTab('whatwereabout');return false" id="nav-whatwereabout">What We're About</a>
       <a onclick="switchTab('forgedsystem');return false" id="nav-forged">Forged System</a>
@@ -5166,7 +5182,7 @@ body.light .nr-state-unread { color:#059669; }
       </p>
     </div>
 
-    <button onclick="closeModal('login-modal')" class="modal-cancel">Cancel</button>
+    <button onclick="if (location.hash === '#login') location.replace('landing/'); else closeModal('login-modal')" class="modal-cancel">Cancel</button>
   </div>
 </div>
 
@@ -7164,7 +7180,14 @@ function pifLogoutError(kind, session) {
   const button = document.getElementById('logout-btn');
   if (button) button.disabled = true;
   const stop = (kind) => { pifLogoutRunning = false; if (button) button.disabled = false; pifLogoutError(kind, mine); };
-  const leave = () => { currentUser = null; localStorage.removeItem('pf_demo_user'); localStorage.removeItem('pf_current_handle'); location.reload(); };
+  const leave = () => {
+    currentUser = null;
+    localStorage.removeItem('pf_demo_user');
+    localStorage.removeItem('pf_current_handle');
+    // Recheck the browser's current session on the main address, including a newer login in another tab.
+    history.replaceState(history.state, '', location.pathname);
+    location.reload();
+  };
   if (!sb || mine === null) return leave();   // nobody is signed in on this browser
   if (!mine.token) return stop('unknown');     // nothing to show the server: no request, and no Try again
   // When the session id could not be read (mine.id is null) everything below is tied to the token itself.
@@ -7268,6 +7291,7 @@ function pifSignedOutUnsaved() {
   document.body.appendChild(cover);
 }
 
+// null means there is no usable session. false keeps an in-app auth flow (setup, suspension, or recovery) visible.
 async function initAuth(loginRequested) {
   if (!sb) {
     // A saved demo account is only ever restored on a developer's own machine. On a hosted page it is ignored.
@@ -7279,14 +7303,17 @@ async function initAuth(loginRequested) {
       } catch(e) {}
     }
     if (loginRequested) document.getElementById('login-btn').click();
-    return false;
+    return null;
   }
   try {
     const { data, error } = await sb.auth.getSession().catch(() => ({ error: true }));
     const session = data?.session;
-    if (loginRequested && !session) {
-      document.getElementById('login-btn').click();
-      if (error) showToast('Your saved sign-in could not be checked. Please sign in again.');
+    if (!session) {
+      if (loginRequested) {
+        document.getElementById('login-btn').click();
+        if (error) showToast('Your saved sign-in could not be checked. Please sign in again.');
+      }
+      return null;
     }
     if (session?.user) {
       const pifRead = await pifReadProfile(session.user.id);
@@ -7336,6 +7363,10 @@ function closeNavMore() {
 document.addEventListener('click', () => closeNavMore());
 function showMemberTabs(initialTab) {
   if (!currentUser) return;
+  if (location.hash === '#login') {
+    history.replaceState(history.state, '', location.pathname + location.search);
+    initialTab = 'dashboard';
+  }
   const fib = document.getElementById('founder-invite-btn');
 if (fib) fib.style.display = isFounder() ? 'flex' : 'none';
   const fab = document.getElementById('founder-apps-btn');
@@ -17212,15 +17243,16 @@ function setupRealtimeSubscriptions() {
 async function init() {
   const loginRequested = location.hash === '#login';
   const loginStatus = document.getElementById('login-route-status');
-  if (loginRequested) {
-    history.replaceState(history.state, '', location.pathname + location.search);
-    loginStatus.hidden = false;
-  }
-  loadHeroStats(); // live stats for landing page
-  loadLandingTestimonials(); // live testimonials for landing page
-  renderFilters();
+  if (loginRequested) loginStatus.hidden = false;
   const loggedIn = await initAuth(loginRequested);
+  if (pifHomeEntry && loggedIn === null) {
+    location.replace('landing/');
+    return;
+  }
   loginStatus.hidden = true;
+  loadHeroStats();
+  loadLandingTestimonials();
+  renderFilters();
 
   // Handle password recovery redirect from Supabase
   if(sb) {
@@ -17294,6 +17326,7 @@ async function init() {
       return;
     }
     showMemberTabs(loginRequested ? 'dashboard' : undefined);
+    document.documentElement.classList.remove('checking-home-session');
     renderGoal();
     // -- ALWAYS hydrate xp + locked_xp from the live DB on every page load --
     // This is the canonical path. Don't trust whatever initAuth cached.
@@ -17306,6 +17339,7 @@ async function init() {
     }
     setupRealtimeSubscriptions();
   } else {
+    document.documentElement.classList.remove('checking-home-session');
     document.getElementById('apply-card').style.display = 'block';
     document.querySelectorAll('.member-link').forEach(l => l.style.display = 'none');
     // Public content can load once the sign-in route has been decided.
@@ -17316,6 +17350,10 @@ async function init() {
   const w = document.getElementById('auth-no-sb-warning');
   if (w && sb) w.style.display = 'none';
 }
+// Opening the login bookmark from another tab in the member app can be a same-document navigation.
+window.addEventListener('hashchange', () => {
+  if (location.hash === '#login') location.reload();
+});
 init();
 
 
